@@ -1,0 +1,336 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import type { Meeting, Point } from "@/lib/types";
+import { COLORS, type Person } from "./people";
+import { fromPoint, fromSearch, locateMe, OUTSIDE, type Spot } from "./place";
+import { PlaceSearch } from "./PlaceSearch";
+import { Results } from "./Results";
+import { Stage } from "./Stage";
+
+const POLL_MS = 5000;
+const NOBODY: Meeting["people"] = [];
+
+// Kişinin bu buluşmadaki anahtarı yalnızca kendi tarayıcısında durur.
+const listeners = new Set<() => void>();
+const memory = new Map<string, string>(); // gizli sekmede depolama kapalıysa
+const keyName = (id: string) => `bulusma:${id}`;
+function readKey(id: string) {
+  try {
+    return localStorage.getItem(keyName(id)) ?? memory.get(id) ?? null;
+  } catch {
+    return memory.get(id) ?? null;
+  }
+}
+function writeKey(id: string, key: string | null) {
+  if (key) memory.set(id, key);
+  else memory.delete(id);
+  try {
+    if (key) localStorage.setItem(keyName(id), key);
+    else localStorage.removeItem(keyName(id));
+  } catch {}
+  listeners.forEach((f) => f());
+}
+const subscribe = (f: () => void) => {
+  listeners.add(f);
+  return () => void listeners.delete(f);
+};
+
+async function call<T>(path: string, method: string, key: string | null, body?: unknown): Promise<T> {
+  const res = await fetch(`/api/meetings${path}`, {
+    method,
+    headers: { "Content-Type": "application/json", ...(key && { Authorization: `Bearer ${key}` }) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  }).catch(() => {
+    throw new Error("Bağlantı kurulamadı. İnternetini kontrol edip tekrar dene.");
+  });
+  const data = res.status === 204 ? null : await res.json().catch(() => null);
+  if (!res.ok) throw Object.assign(new Error(data?.error ?? "Bir sorun oldu. Tekrar dene."), { status: res.status });
+  return data as T;
+}
+
+/** id yoksa yeni buluşma kurulur; varsa linki açan kişi katılır ya da buluşmayı izler. */
+export function Group({ id }: { id: string | null }) {
+  const router = useRouter();
+  const key = useSyncExternalStore(subscribe, () => (id ? readKey(id) : null), () => null);
+  const [meeting, setMeeting] = useState<Meeting | null>(null);
+  const [gone, setGone] = useState(false);
+  const [offline, setOffline] = useState("");
+  const [name, setName] = useState<string | null>(null); // null: sunucudaki ad gösterilir
+  const [spot, setSpot] = useState<Spot | null>(null);
+  const [picking, setPicking] = useState(false);
+  const [selected, setSelected] = useState(0);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const turn = useRef(0); // geç gelen eski yanıt yenisinin üstüne yazmasın
+
+  const refresh = useCallback(async () => {
+    if (!id) return;
+    const mine = ++turn.current;
+    try {
+      const next = await call<Meeting>(`/${id}`, "GET", readKey(id));
+      if (mine !== turn.current) return;
+      setMeeting(next);
+      setOffline("");
+    } catch (error) {
+      if (mine !== turn.current) return;
+      if ((error as { status?: number }).status === 404) setGone(true);
+      else setOffline((error as Error).message);
+    }
+  }, [id]);
+
+  useEffect(() => {
+    if (!id || gone) return;
+    const tick = () => {
+      if (!document.hidden) void refresh();
+    };
+    const first = setTimeout(tick, 0);
+    const timer = setInterval(tick, POLL_MS);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      clearTimeout(first);
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, [id, gone, key, refresh]);
+
+  const people = meeting?.people ?? NOBODY;
+  const me = people.find((p) => p.slot === meeting?.me?.slot);
+  const areas = meeting?.areas ?? [];
+  const shownName = name ?? me?.name ?? "";
+  const full = !me && people.length >= COLORS.length;
+
+  /** İşi yapar, sonra buluşmayı yeniden okur. */
+  const act = async (work: () => Promise<unknown>) => {
+    setBusy(true);
+    setNote("");
+    try {
+      await work();
+      await refresh();
+    } catch (error) {
+      setNote((error as Error).message);
+      if (me) setSpot(null); // kaydedilemeyen yer gösterilmesin
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const save = (nextName: string, at: Point) =>
+    act(async () => {
+      const entry = { name: nextName, lat: at.lat, lon: at.lon };
+      if (!id) {
+        const made = await call<{ id: string; key: string }>("", "POST", null, entry);
+        writeKey(made.id, made.key);
+        router.push(`/b/${made.id}`);
+        return;
+      }
+      const saved = await call<{ key: string }>(`/${id}/person`, "PUT", readKey(id), entry);
+      if (saved.key !== readKey(id)) writeKey(id, saved.key);
+      setName(null);
+      setSpot(null);
+    });
+
+  const choose = (next: Spot | null) => {
+    if (!next) return setNote(OUTSIDE);
+    setNote("");
+    setSpot(next);
+    if (me) void save(shownName.trim() || me.name, next);
+  };
+
+  const remove = (slot: number, question: string) => {
+    if (!window.confirm(question)) return;
+    void act(async () => {
+      await call(`/${id}/person?slot=${slot}`, "DELETE", key);
+      if (slot === me?.slot) writeKey(id!, null);
+    });
+  };
+
+  const submit = () => {
+    if (!shownName.trim()) return setNote("Adını yaz, arkadaşların seni tanısın.");
+    if (!spot) return setNote("Nereden geleceğini ekle.");
+    void save(shownName, spot);
+  };
+
+  const share = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      setNote("Link kopyalanamadı. Adres çubuğundan kopyalayabilirsin.");
+    }
+  };
+
+  const pins: Person[] = people.map((p) => ({
+    id: p.slot,
+    name: p.name,
+    color: COLORS[p.slot],
+    place: p === me && spot ? spot : { lat: p.lat, lon: p.lon, label: p.label },
+  }));
+  const DRAFT = -1;
+  if (!me && spot) pins.push({ id: DRAFT, name: shownName || "Sen", color: "#2a1b36", place: spot });
+
+  const myInputs = (
+    <>
+      <input
+        className="name"
+        aria-label="Adın"
+        placeholder="Adın"
+        maxLength={20}
+        value={shownName}
+        onChange={(e) => setName(e.target.value)}
+        onBlur={() => {
+          if (!me || name === null) return;
+          if (name.trim() && name.trim() !== me.name) void save(name, me);
+          else setName(null);
+        }}
+      />
+      <PlaceSearch
+        question="Nereden geliyorsun?"
+        label={spot?.label ?? me?.label ?? null}
+        onPick={(p) => choose(fromSearch(p))}
+        onLocate={() => locateMe().then((p) => choose(fromPoint(p)), (e: Error) => setNote(e.message))}
+        onUseMap={() => {
+          setPicking(true);
+          window.scrollTo({ top: 0 });
+        }}
+      />
+    </>
+  );
+
+  if (gone)
+    return (
+      <main className="lost">
+        <h1>Bu buluşma artık yok</h1>
+        <p className="lead">Link hatalı olabilir ya da 7 günlük süresi dolmuştur.</p>
+        <Link className="go" href="/b/yeni">
+          Yeni buluşma kur
+        </Link>
+      </main>
+    );
+
+  return (
+    <main>
+      <Stage
+        people={pins}
+        areas={areas}
+        selected={selected}
+        movable={me ? me.slot : DRAFT}
+        pickingFor={picking ? "Nereden geliyorsun?" : null}
+        onCancel={() => setPicking(false)}
+        onSelect={setSelected}
+        onMove={(_, p) => choose(fromPoint(p))}
+        onPoint={(p) => {
+          if (!picking) return;
+          setPicking(false);
+          choose(fromPoint(p));
+        }}
+      />
+      <section className="panel" aria-label="Grup buluşması">
+        <h1>Nerede buluşalım?</h1>
+        <p className="lead">
+          {!id
+            ? "Kendi yerini ekle, sonra linki arkadaşlarına gönder. Herkes nereden geldiğini kendisi girsin."
+            : me
+              ? "Linki açan herkes kendi yerini ekler, semt önerileri burada kendiliğinden yenilenir."
+              : "Nereden geldiğini ekle, herkesin yolunu en adil paylaştıran semti bulalım."}
+        </p>
+
+        {id && me && (
+          <div className="share">
+            <a
+              className="go"
+              href={`https://wa.me/?text=${encodeURIComponent(`Nerede buluşalım? Nereden geldiğini ekle: ${typeof window === "undefined" ? "" : window.location.href}`)}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              WhatsApp’ta paylaş
+            </a>
+            <button type="button" onClick={share}>
+              {copied ? "Kopyalandı" : "Linki kopyala"}
+            </button>
+          </div>
+        )}
+
+        {id && !meeting && !offline && <p className="status">Buluşma açılıyor…</p>}
+
+        <ul className="people">
+          {people.map((p) => (
+            <li key={p.slot}>
+              <span className="dot" style={{ background: COLORS[p.slot] }} />
+              {p === me ? (
+                myInputs
+              ) : (
+                <>
+                  <span className="name">{p.name}</span>
+                  <span className="from">{p.label} çevresi</span>
+                </>
+              )}
+              {(p === me || meeting?.me?.owner) && (
+                <button
+                  type="button"
+                  className="remove"
+                  disabled={busy}
+                  aria-label={p === me ? "Buluşmadan ayrıl" : `${p.name} buluşmadan çıksın`}
+                  onClick={() => remove(p.slot, p === me ? "Buluşmadan ayrılmak istiyor musun?" : `${p.name} buluşmadan çıksın mı?`)}
+                >
+                  ×
+                </button>
+              )}
+            </li>
+          ))}
+          {!me && !full && (!id || meeting) && (
+            <li className="mine">
+              <span className="dot" />
+              {myInputs}
+            </li>
+          )}
+        </ul>
+
+        {!me && !full && (!id || meeting) && (
+          <>
+            <div className="actions">
+              <button type="button" className="main" disabled={busy} onClick={submit}>
+                {id ? "Buluşmaya katıl" : "Grup linki oluştur"}
+              </button>
+            </div>
+            <p className="fine plain">
+              Linki açanlar adını ve geldiğin semti görür, tam konumunu görmez. Buluşma 7 gün sonra kapanır.
+            </p>
+          </>
+        )}
+        {full && <p className="note">Bu buluşma dolu. En çok {COLORS.length} kişi katılabilir.</p>}
+        {(note || offline) && (
+          <p className="note" role="alert">
+            {note || offline}
+          </p>
+        )}
+
+        <div aria-live="polite">
+          {meeting && people.length === 1 && me && <p className="status">Öneriler, bir kişi daha katılınca çıkacak.</p>}
+          {meeting?.failed && <p className="note">Yol süreleri şu an alınamıyor. Birkaç saniyede bir yeniden deneniyor.</p>}
+          {people.length > 1 && !meeting?.failed && !areas.length && (
+            <p className="note">Herkesin araçla ulaşabildiği bir yer bulunamadı. Adalar gibi araç girmeyen bir konum olabilir.</p>
+          )}
+          {areas.length > 0 && (
+            <Results
+              areas={areas}
+              people={pins.filter((p) => p.id !== DRAFT)}
+              selected={Math.min(selected, areas.length - 1)}
+              onSelect={setSelected}
+              votes={{
+                of: people.map((p) => p.vote),
+                mine: me ? me.vote : undefined,
+                busy,
+                cast: (area) => void act(() => call(`/${id}/vote`, "PUT", key, { area })),
+              }}
+            />
+          )}
+        </div>
+      </section>
+    </main>
+  );
+}

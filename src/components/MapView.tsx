@@ -1,0 +1,140 @@
+"use client";
+
+import "maplibre-gl/dist/maplibre-gl.css";
+import { type GeoJSONSource, LngLatBounds, Map as MapLibre, Marker, NavigationControl, setWorkerUrl } from "maplibre-gl";
+import { useEffect, useRef } from "react";
+import { BOUNDS } from "@/lib/geo";
+import type { Point, RankedArea } from "@/lib/types";
+import { nameOf, type Person } from "./people";
+
+type Props = {
+  people: Person[];
+  areas: RankedArea[];
+  selected: number;
+  picking: boolean;
+  /** Yalnızca bu kişinin işareti sürüklenebilir; verilmezse hepsi. */
+  movable?: number;
+  onPoint: (p: Point) => void;
+  onMove: (personId: number, p: Point) => void;
+  onSelect: (index: number) => void;
+};
+
+const STYLE = "https://tiles.openfreemap.org/styles/positron";
+
+export default function MapView(props: Props) {
+  const { people, areas, selected, picking, movable } = props;
+  const box = useRef<HTMLDivElement>(null);
+  const map = useRef<MapLibre | null>(null);
+  const markers = useRef<Marker[]>([]);
+  const latest = useRef(props);
+  useEffect(() => {
+    latest.current = props;
+  });
+
+  useEffect(() => {
+    setWorkerUrl("/maplibre/maplibre-gl-worker.mjs");
+    const m = new MapLibre({
+      container: box.current!,
+      style: STYLE,
+      center: [29.0, 41.04],
+      zoom: 9.6,
+      maxBounds: [[BOUNDS.west - 0.7, BOUNDS.south - 0.5], [BOUNDS.east + 0.7, BOUNDS.north + 0.4]],
+      attributionControl: { compact: true },
+      dragRotate: false,
+    });
+    m.touchZoomRotate.disableRotation();
+    m.addControl(new NavigationControl({ showCompass: false }), "top-right");
+    m.on("click", (e) => latest.current.onPoint({ lat: e.lngLat.lat, lon: e.lngLat.lng }));
+    m.on("load", () => {
+      for (const layer of m.getStyle().layers)
+        if (layer.type === "symbol" && JSON.stringify(layer.layout?.["text-field"] ?? "").includes("name"))
+          m.setLayoutProperty(layer.id, "text-field", ["coalesce", ["get", "name:tr"], ["get", "name"]]);
+      m.addSource("links", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      m.addLayer({
+        id: "links",
+        type: "line",
+        source: "links",
+        layout: { "line-cap": "round" },
+        paint: { "line-color": ["get", "color"], "line-width": 3, "line-dasharray": [0.1, 2] },
+      });
+      drawLinks(m, latest.current);
+    });
+    map.current = m;
+    return () => {
+      map.current = null;
+      m.remove();
+    };
+  }, []);
+
+  // İşaretler: kişiler sürüklenebilir, bölgeler tıklanabilir.
+  useEffect(() => {
+    const m = map.current;
+    if (!m) return;
+    markers.current.forEach((x) => x.remove());
+    markers.current = [];
+    areas.forEach((a, i) => {
+      const el = document.createElement("button");
+      el.type = "button";
+      el.className = `area-pin${i === selected ? " on" : ""}`;
+      el.textContent = i === selected ? a.name : String(i + 1);
+      el.setAttribute("aria-label", `${i + 1}. öneri: ${a.name}`);
+      el.onclick = (e) => {
+        e.stopPropagation();
+        latest.current.onSelect(i);
+      };
+      markers.current.push(new Marker({ element: el }).setLngLat([a.lon, a.lat]).addTo(m));
+    });
+    people.forEach((p, i) => {
+      if (!p.place) return;
+      const el = document.createElement("div");
+      el.className = "person-pin";
+      el.style.background = p.color;
+      el.textContent = nameOf(p, i).charAt(0).toLocaleUpperCase("tr");
+      const draggable = movable === undefined || movable === p.id;
+      if (!draggable) el.classList.add("fixed");
+      const marker = new Marker({ element: el, draggable }).setLngLat([p.place.lon, p.place.lat]).addTo(m);
+      el.setAttribute("aria-label", `${nameOf(p, i)}: ${p.place.label}`);
+      marker.on("dragend", () => {
+        const { lat, lng } = marker.getLngLat();
+        marker.setLngLat([p.place!.lon, p.place!.lat]); // yeni yer kabul edilirse işaret oradan yeniden çizilir
+        latest.current.onMove(p.id, { lat, lon: lng });
+      });
+      markers.current.push(marker);
+    });
+    drawLinks(m, latest.current);
+    // people her çizimde yeni dizi olabilir; işaretler yalnızca içerik değişince yenilenir.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [JSON.stringify(people), JSON.stringify(areas.map((a) => [a.name, a.lat])), selected, movable]);
+
+  // Yeni konum veya yeni öneri gelince hepsi görünsün.
+  const frame = [...people.flatMap((p) => (p.place ? [[p.place.lon, p.place.lat]] : [])), ...areas.map((a) => [a.lon, a.lat])];
+  const frameKey = JSON.stringify(frame);
+  useEffect(() => {
+    const points = JSON.parse(frameKey) as [number, number][];
+    if (!map.current || !points.length) return;
+    const bounds = points.reduce((b, p) => b.extend(p), new LngLatBounds(points[0], points[0]));
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    map.current.fitBounds(bounds, { padding: 64, maxZoom: 12.5, duration: calm ? 0 : 700 });
+  }, [frameKey]);
+
+  return <div ref={box} className={`map${picking ? " picking" : ""}`} role="region" aria-label="İstanbul haritası" />;
+}
+
+function drawLinks(m: MapLibre, { people, areas, selected }: Props) {
+  const source = m.getSource("links") as GeoJSONSource | undefined;
+  const area = areas[selected];
+  source?.setData({
+    type: "FeatureCollection",
+    features: people.flatMap((p) =>
+      p.place && area
+        ? [
+            {
+              type: "Feature" as const,
+              properties: { color: p.color },
+              geometry: { type: "LineString" as const, coordinates: [[p.place.lon, p.place.lat], [area.lon, area.lat]] },
+            },
+          ]
+        : [],
+    ),
+  });
+}
