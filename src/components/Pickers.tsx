@@ -1,4 +1,3 @@
-import { CITIES, type City, CITY_KEYS } from "@/lib/cities";
 import { type Kind, KINDS, type Mode, MODES } from "@/lib/types";
 
 export const KIND_LABELS: Record<Kind, string> = { all: "Fark etmez", cafe: "Kafe", restaurant: "Restoran", bar: "Bar", park: "Park", cinema: "Sinema" };
@@ -6,42 +5,43 @@ export const MODE_LABELS: Record<Mode, string> = { car: "Araçla", transit: "Top
 
 type Props<T> = { value: T; disabled?: boolean; onChange: (value: T) => void };
 
-function Choice<T extends string>({ name, legend, options, labels, value, disabled, onChange }: Props<T> & {
-  name: string;
-  legend: string;
-  options: readonly T[];
-  labels: (option: T) => string;
-}) {
+/** Önerilerin üstünde duran mekân türü sekmeleri. */
+export function KindPicker({ value, disabled, onChange }: Props<Kind>) {
   return (
-    <fieldset className="choice" disabled={disabled}>
-      <legend>{legend}</legend>
-      {options.map((option) => (
-        <label key={option}>
-          <input type="radio" name={name} checked={value === option} onChange={() => onChange(option)} />
-          <span>{labels(option)}</span>
+    <fieldset className="kinds" disabled={disabled}>
+      <legend className="hidden">Nasıl bir yer olsun?</legend>
+      {KINDS.map((kind) => (
+        <label key={kind}>
+          <input type="radio" name="kind" checked={value === kind} onChange={() => onChange(kind)} />
+          <span>{KIND_LABELS[kind]}</span>
         </label>
       ))}
     </fieldset>
   );
 }
 
-export const KindPicker = (props: Props<Kind>) => (
-  <Choice {...props} name="kind" legend="Nasıl bir yer olsun?" options={KINDS} labels={(k) => KIND_LABELS[k]} />
+const SHAPES: Record<Mode, string> = {
+  car: "M5 11l1.6-4.6A2 2 0 0 1 8.5 5h7a2 2 0 0 1 1.9 1.4L19 11M5 11h14a2 2 0 0 1 2 2v4H3v-4a2 2 0 0 1 2-2zM5 17v2M19 17v2M7 14h.01M17 14h.01",
+  transit: "M7 3.5h10a3 3 0 0 1 3 3V17H4V6.5a3 3 0 0 1 3-3zM4 11.5h16M7 17v3M17 17v3M8 14.3h.01M16 14.3h.01",
+};
+export const ModeIcon = ({ mode }: { mode: Mode }) => (
+  <svg className="mode-icon" viewBox="0 0 24 24" aria-hidden="true">
+    <path d={SHAPES[mode]} />
+  </svg>
 );
 
-export const CityPicker = (props: Props<City>) => (
-  <Choice {...props} name="city" legend="Hangi şehirde?" options={CITY_KEYS} labels={(c) => CITIES[c].name} />
-);
-
-/** Bir kişinin nasıl geleceği; kişi satırının içinde durur. */
+/** Bir kişinin nasıl geleceği: yer kutusunun sağında simge olarak durur, dokununca seçenekler açılır. */
 export function ModePicker({ value, disabled, onChange, question }: Props<Mode> & { question: string }) {
   return (
-    <select className="mode" aria-label={question} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value as Mode)}>
-      {MODES.map((mode) => (
-        <option key={mode} value={mode}>
-          {MODE_LABELS[mode]}
-        </option>
-      ))}
-    </select>
+    <label className="mode" title={MODE_LABELS[value]}>
+      <ModeIcon mode={value} />
+      <select aria-label={question} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value as Mode)}>
+        {MODES.map((mode) => (
+          <option key={mode} value={mode}>
+            {MODE_LABELS[mode]}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }

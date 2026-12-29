@@ -13,7 +13,7 @@ type Props = Omit<ComponentProps<typeof MapViewType>, "picking" | "roads"> & { p
 export function Stage({ pickingFor, onCancel, ...map }: Props) {
   const roads = useRoads(map.people, map.areas[map.selected]);
   return (
-    <div className="stage">
+    <div className={`stage${pickingFor !== null ? " asking" : map.people.some((p) => p.place) ? "" : " idle"}`}>
       <MapView {...map} roads={roads} picking={pickingFor !== null} />
       {pickingFor !== null && (
         <div className="picker" role="status">

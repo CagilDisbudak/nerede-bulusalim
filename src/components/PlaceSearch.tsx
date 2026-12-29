@@ -55,7 +55,7 @@ export function PlaceSearch({ city, question, label, onPick, onLocate, onUseMap 
         aria-autocomplete="list"
         aria-activedescendant={options[active] ? `${id}-${active}` : undefined}
         autoComplete="off"
-        placeholder="Semt veya mahalle"
+        placeholder="Semt ya da mahalle"
         value={query ?? label ?? ""}
         onFocus={() => {
           setQuery("");

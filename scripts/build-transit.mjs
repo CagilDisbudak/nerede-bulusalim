@@ -42,7 +42,8 @@ function decode(file) {
 // İETT adları iki kez UTF-8'e çevrilmiş: "KADIKÃ–Y" -> "KADIKÖY"
 const LATIN = new Map(Array.from({ length: 256 }, (_, b) => [new TextDecoder("windows-1252").decode(Uint8Array.of(b)), b]));
 function repair(text) {
-  const bytes = [...text].map((c) => LATIN.get(c));
+  // Ş'nin ikinci baytı (9E) tabloda yoktur, olduğu gibi kalır.
+  const bytes = [...text].map((c) => LATIN.get(c) ?? (c >= "\x80" && c <= "\x9f" ? c.charCodeAt(0) : undefined));
   if (bytes.includes(undefined)) return text;
   try {
     return new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(bytes));

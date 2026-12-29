@@ -9,9 +9,10 @@ import type { Meeting, Mode, Point } from "@/lib/types";
 import { useCity } from "./city";
 import { Decided } from "./Decided";
 import { NoArea, Sources } from "./Notes";
-import { COLORS, type Person } from "./people";
+import { Headline } from "./Headline";
+import { COLORS, initialOf, type Person } from "./people";
 import { fromPoint, fromSearch, locateMe, outside, type Spot } from "./place";
-import { CityPicker, KindPicker, MODE_LABELS, ModePicker } from "./Pickers";
+import { KindPicker, MODE_LABELS, ModeIcon, ModePicker } from "./Pickers";
 import { PlaceSearch } from "./PlaceSearch";
 import { Results } from "./Results";
 import { Stage } from "./Stage";
@@ -70,7 +71,7 @@ export function Group({ id }: { id: string | null }) {
   const [draftCity, setCity] = useCity();
   const [mode, setMode] = useState<Mode | null>(null); // null: sunucudaki seçim gösterilir
   const [picking, setPicking] = useState(false);
-  const [selected, setSelected] = useState(0);
+  const [chosen, setSelected] = useState<number | null>(null); // null: karar, yoksa ilk öneri açık durur
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -114,6 +115,7 @@ export function Group({ id }: { id: string | null }) {
   const shownName = name ?? me?.name ?? "";
   const shownMode = CITIES[city].transit ? (mode ?? me?.mode ?? "car") : "car";
   const decision = meeting && decide(meeting);
+  const selected = Math.min(chosen ?? Math.max(0, areas.findIndex((a) => a === decision?.area)), Math.max(0, areas.length - 1));
   const full = !me && people.length >= COLORS.length;
 
   /** İşi yapar, sonra buluşmayı yeniden okur. Başarılıysa true döner. */
@@ -210,28 +212,30 @@ export function Group({ id }: { id: string | null }) {
           else setName(null);
         }}
       />
-      <PlaceSearch
-        city={city}
-        question="Nereden geliyorsun?"
-        label={spot?.label ?? me?.label ?? null}
-        onPick={(p) => choose(fromSearch(city, p))}
-        onLocate={() => locateMe().then(chooseAt, (e: Error) => setNote(e.message))}
-        onUseMap={() => {
-          setPicking(true);
-          window.scrollTo({ top: 0 });
-        }}
-      />
-      {(me || spot) && CITIES[city].transit && (
-        <ModePicker
-          question="Nasıl geliyorsun?"
-          value={shownMode}
-          disabled={busy}
-          onChange={(next) => {
-            setMode(next);
-            if (me) void save(shownName.trim() || me.name, me, next);
+      <div className="field">
+        <PlaceSearch
+          city={city}
+          question="Nereden geliyorsun?"
+          label={spot?.label ?? me?.label ?? null}
+          onPick={(p) => choose(fromSearch(city, p))}
+          onLocate={() => locateMe().then(chooseAt, (e: Error) => setNote(e.message))}
+          onUseMap={() => {
+            setPicking(true);
+            window.scrollTo({ top: 0 });
           }}
         />
-      )}
+        {(me || spot) && CITIES[city].transit && (
+          <ModePicker
+            question="Nasıl geliyorsun?"
+            value={shownMode}
+            disabled={busy}
+            onChange={(next) => {
+              setMode(next);
+              if (me) void save(shownName.trim() || me.name, me, next);
+            }}
+          />
+        )}
+      </div>
     </>
   );
 
@@ -265,14 +269,27 @@ export function Group({ id }: { id: string | null }) {
         }}
       />
       <section className="panel" aria-label="Grup buluşması">
-        <h1>Nerede buluşalım?</h1>
-        <p className="lead">
+        <Headline
+          city={id && !meeting ? null : city}
+          disabled={busy}
+          onCity={
+            id
+              ? undefined
+              : (next) => {
+                  setCity(next);
+                  setPicking(false);
+                  setNote("");
+                }
+          }
+        >
           {!id
-            ? "Kendi yerini ekle, sonra linki arkadaşlarına gönder. Herkes nereden geldiğini kendisi girsin."
+            ? "Kendi yerini ekle, linki gönder; herkes kendi yerini girsin."
             : me
-              ? "Linki açan herkes kendi yerini ekler, semt önerileri burada kendiliğinden yenilenir."
-              : "Nereden geldiğini ekle, herkesin yolunu en adil paylaştıran semti bulalım."}
-        </p>
+              ? "Linki açan herkes yerini ekler, öneriler kendiliğinden yenilenir."
+              : "Yerini ekle, yolu en adil bölen semti birlikte bulalım."}
+        </Headline>
+
+        {id && decision && <Decided id={id} decision={decision} />}
 
         {id && me && (
           <div className="share">
@@ -292,29 +309,22 @@ export function Group({ id }: { id: string | null }) {
 
         {id && !meeting && !offline && <p className="status">Buluşma açılıyor…</p>}
 
-        {!id && (
-          <CityPicker
-            value={city}
-            disabled={busy}
-            onChange={(next) => {
-              setCity(next);
-              setPicking(false);
-              setNote("");
-            }}
-          />
-        )}
-        {id && meeting && !me && <p className="invite">Bu buluşmanın şehri {CITIES[city].name}.</p>}
         <ul className="people">
           {people.map((p) => (
             <li key={p.slot}>
-              <span className="dot" style={{ background: COLORS[p.slot] }} />
+              <span className="face" style={{ background: COLORS[p.slot] }} aria-hidden="true">{initialOf((p === me && shownName.trim()) || p.name)}</span>
               {p === me ? (
                 myInputs
               ) : (
                 <>
                   <span className="name">{p.name}</span>
-                  <span className="from">{p.label} çevresi</span>
-                  <span className="mode">{MODE_LABELS[p.mode]}</span>
+                  <span className="from">
+                    <span>{p.label} çevresi</span>
+                    <span title={MODE_LABELS[p.mode]}>
+                      <ModeIcon mode={p.mode} />
+                      <span className="hidden">{MODE_LABELS[p.mode]}</span>
+                    </span>
+                  </span>
                 </>
               )}
               {(p === me || meeting?.me?.owner) && (
@@ -332,7 +342,7 @@ export function Group({ id }: { id: string | null }) {
           ))}
           {!me && !full && (!id || meeting) && (
             <li className="mine">
-              <span className="dot" />
+              <span className="face" aria-hidden="true">{initialOf(shownName.trim() || "Sen")}</span>
               {myInputs}
             </li>
           )}
@@ -358,8 +368,6 @@ export function Group({ id }: { id: string | null }) {
           </p>
         )}
 
-        {id && decision && <Decided id={id} decision={decision} />}
-
         {meeting && (me || meeting.times.length > 0) && (
           <Times
             times={meeting.times}
@@ -378,7 +386,7 @@ export function Group({ id }: { id: string | null }) {
                 value={meeting.kind}
                 disabled={busy}
                 onChange={(kind) => {
-                  setSelected(0);
+                  setSelected(null);
                   void act(() => call(`/${id}/kind`, "PUT", key, { kind }));
                 }}
               />
@@ -398,7 +406,7 @@ export function Group({ id }: { id: string | null }) {
                 areas={areas}
                 kind={meeting!.kind}
                 people={pins.filter((p) => p.id !== DRAFT)}
-                selected={Math.min(selected, areas.length - 1)}
+                selected={selected}
                 onSelect={setSelected}
                 votes={{
                   of: people.map((p) => p.vote),

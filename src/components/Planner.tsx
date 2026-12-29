@@ -6,11 +6,12 @@ import { CITIES, type City } from "@/lib/cities";
 import { type Kind, MAX_PEOPLE, MIN_PEOPLE, type Mode, type Point, type RankedArea } from "@/lib/types";
 import { useCity } from "./city";
 import { NoArea, Sources } from "./Notes";
-import { COLORS, nameOf, type Person } from "./people";
+import { Headline } from "./Headline";
+import { COLORS, initialOf, nameOf, type Person } from "./people";
 import { fromPoint, fromSearch, loadPlaces, locateMe, outside } from "./place";
-import { CityPicker, KindPicker, ModePicker } from "./Pickers";
+import { KindPicker, ModePicker } from "./Pickers";
 import { PlaceSearch } from "./PlaceSearch";
-import { Results } from "./Results";
+import { Results, Waiting } from "./Results";
 import { Stage } from "./Stage";
 
 type Answer = { key: string; areas: RankedArea[]; people: number[]; error?: string };
@@ -131,21 +132,21 @@ export function Planner() {
       />
 
       <section className="panel" aria-label="Buluşma planı">
-        <h1>Nerede buluşalım?</h1>
-        <p className="lead">Herkesin geldiği yeri ekle, yolu en adil paylaştıran semti bulalım.</p>
-
-        <CityPicker
-          value={city}
-          onChange={(next) => {
+        <Headline
+          city={city}
+          onCity={(next) => {
             setCity(next);
             setPicking(null);
             setNote("");
           }}
-        />
+        >
+          Herkesin yerini ekle, yolu en adil bölen semti gör.
+        </Headline>
+
         <ul className="people">
           {people.map((p, i) => (
             <li key={p.id}>
-              <span className="dot" style={{ background: p.color }} />
+              <span className="face" style={{ background: p.color }} aria-hidden="true">{initialOf(nameOf(p, i))}</span>
               <input
                 className="name"
                 aria-label={`${i + 1}. kişinin adı`}
@@ -154,20 +155,25 @@ export function Planner() {
                 value={p.name}
                 onChange={(e) => update(p.id, { name: e.target.value })}
               />
-              <PlaceSearch
-                city={city}
-                question={`${nameOf(p, i)} nereden geliyor?`}
-                label={p.place?.label ?? null}
-                onPick={(x) => {
-                  setNote("");
-                  update(p.id, { place: fromSearch(city, x) });
-                }}
-                onLocate={() => locate(p.id)}
-                onUseMap={() => {
-                  setPicking(p.id);
-                  window.scrollTo({ top: 0 }); // telefonda harita sayfanın başında
-                }}
-              />
+              <div className="field">
+                <PlaceSearch
+                  city={city}
+                  question={`${nameOf(p, i)} nereden geliyor?`}
+                  label={p.place?.label ?? null}
+                  onPick={(x) => {
+                    setNote("");
+                    update(p.id, { place: fromSearch(city, x) });
+                  }}
+                  onLocate={() => locate(p.id)}
+                  onUseMap={() => {
+                    setPicking(p.id);
+                    window.scrollTo({ top: 0 }); // telefonda harita sayfanın başında
+                  }}
+                />
+                {p.place && CITIES[city].transit && (
+                  <ModePicker question={`${nameOf(p, i)} nasıl geliyor?`} value={p.mode} onChange={(mode) => update(p.id, { mode })} />
+                )}
+              </div>
               {people.length > MIN_PEOPLE && (
                 <button
                   type="button"
@@ -180,9 +186,6 @@ export function Planner() {
                 >
                   ×
                 </button>
-              )}
-              {p.place && CITIES[city].transit && (
-                <ModePicker question={`${nameOf(p, i)} nasıl geliyor?`} value={p.mode} onChange={(mode) => update(p.id, { mode })} />
               )}
             </li>
           ))}
@@ -198,16 +201,19 @@ export function Planner() {
               Örnekle dene
             </button>
           )}
+          {located.length > 0 && <Link href="/b/yeni">Grup linki oluştur</Link>}
         </div>
-        <p className="invite">
-          Herkes kendi yerini girsin istersen <Link href="/b/yeni">grup linki oluştur</Link>.
-        </p>
+        {!located.length && (
+          <p className="invite">
+            Herkes kendi yerini girsin istersen <Link href="/b/yeni">grup linki oluştur</Link>.
+          </p>
+        )}
         {note && <p className="note" role="alert">{note}</p>}
 
         {ready && <KindPicker value={kind} onChange={setKind} />}
 
         <div aria-live="polite" aria-busy={ready && !current}>
-          {ready && !current && <p className="status">Yol süreleri hesaplanıyor…</p>}
+          {ready && !current && <Waiting people={located} />}
           {current?.error && (
             <p className="note">
               {current.error}{" "}

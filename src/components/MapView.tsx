@@ -6,7 +6,7 @@ import { useEffect, useRef } from "react";
 import { CITIES, type City } from "@/lib/cities";
 import { titleOf } from "@/lib/rank";
 import type { Point, RankedArea } from "@/lib/types";
-import { nameOf, type Person } from "./people";
+import { initialOf, nameOf, type Person } from "./people";
 import type { Roads } from "./roads";
 
 type Props = {
@@ -25,6 +25,22 @@ type Props = {
 };
 
 const STYLE = "https://tiles.openfreemap.org/styles/positron";
+// Hazır harita soluk gridir; kara, deniz ve park uygulamanın renklerine çekilir.
+const [LAND, WATER, GREEN, STREET, CASING, NAME] = ["#f8f5fa", "#b9d9e8", "#d9ead6", "#e9e2ee", "#d9cde1", "#4a3a57"];
+const PAINT: [property: "background-color" | "fill-color" | "line-color" | "text-color", color: string, layers: string[]][] = [
+  ["background-color", LAND, ["background"]],
+  ["fill-color", WATER, ["water"]],
+  ["fill-color", GREEN, ["park", "landcover_wood"]],
+  ["fill-color", "#f2edf5", ["landuse_residential", "building"]],
+  ["fill-color", LAND, ["road_area_pier"]],
+  ["line-color", LAND, ["road_pier"]],
+  ["line-color", WATER, ["waterway"]],
+  ["line-color", STREET, ["highway_minor", "highway_path", "highway_major_subtle"]],
+  ["line-color", CASING, ["highway_major_casing", "highway_motorway_casing", "highway_motorway_bridge_casing", "tunnel_motorway_casing"]],
+  ["line-color", "#cdbcd8", ["boundary_2", "boundary_3"]],
+  ["text-color", NAME, ["label_other", "label_village", "label_town", "label_city", "label_city_capital"]],
+  ["text-color", "#2f6d8c", ["water_name_point_label", "water_name_line_label"]],
+];
 
 export default function MapView(props: Props) {
   const { city, people, areas, selected, picking, movable } = props;
@@ -47,6 +63,9 @@ export default function MapView(props: Props) {
     m.touchZoomRotate.disableRotation();
     m.addControl(new NavigationControl({ showCompass: false }), "top-right");
     m.on("click", (e) => latest.current.onPoint({ lat: e.lngLat.lat, lon: e.lngLat.lng }));
+    m.on("style.load", () => {
+      for (const [property, color, layers] of PAINT) for (const id of layers) if (m.getLayer(id)) m.setPaintProperty(id, property, color);
+    });
     m.on("load", () => {
       for (const layer of m.getStyle().layers)
         if (layer.type === "symbol" && JSON.stringify(layer.layout?.["text-field"] ?? "").includes("name"))
@@ -110,7 +129,7 @@ export default function MapView(props: Props) {
       const el = document.createElement("div");
       el.className = "person-pin";
       el.style.background = p.color;
-      el.textContent = nameOf(p, i).charAt(0).toLocaleUpperCase("tr");
+      el.textContent = initialOf(nameOf(p, i));
       const draggable = movable === undefined || movable === p.id;
       if (!draggable) el.classList.add("fixed");
       const marker = new Marker({ element: el, draggable }).setLngLat([p.place.lon, p.place.lat]).addTo(m);
@@ -138,6 +157,7 @@ export default function MapView(props: Props) {
     const points = JSON.parse(frameKey) as [number, number][];
     if (!map.current || !points.length) return;
     const bounds = points.reduce((b, p) => b.extend(p), new LngLatBounds(points[0], points[0]));
+    map.current.resize(); // telefonda ilk yer eklenince harita büyür; yeni boya göre sığdır
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     map.current.fitBounds(bounds, { padding: 64, maxZoom: 12.5, duration: calm ? 0 : 700 });
   }, [frameKey]);

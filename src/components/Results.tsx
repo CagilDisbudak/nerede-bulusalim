@@ -1,5 +1,6 @@
 import { areaKey, countOf } from "@/lib/rank";
-import type { Kind, RankedArea, Ride } from "@/lib/types";
+import type { Kind, RankedArea, Ride, VenueKind } from "@/lib/types";
+import { lineStyle } from "./lines";
 import { nameOf, type Person } from "./people";
 import { KIND_LABELS } from "./Pickers";
 
@@ -24,17 +25,34 @@ const KIND_TEXT: Record<Kind, string> = { all: "kafe ve restoran", cafe: "kafe",
 
 const minutes = (s: number) => Math.max(1, Math.round(s / 60));
 
-/** "Marmaray ile Yenikapı, M2 ile Taksim" */
+/** Her hat kendi renginde bir tabela, yanında inilecek durak. */
 const Rides = ({ rides }: { rides: Ride[] }) => (
   <span className="rides">
     {rides.length === 0 && "Yürüyerek"}
     {rides.map(({ line, to }, i) => (
       <span key={i}>
-        {i > 0 && ", "}
-        <b>{line}</b> ile {to}
+        <b className="line" style={lineStyle(line)}>{line}</b> ile {to}
+        {i < rides.length - 1 && ","}
       </span>
     ))}
   </span>
+);
+
+/** Süreler gelene dek kişilerin çubukları boş görünür; sayfa sonuç gelince yerinden oynamaz. */
+export const Waiting = ({ people }: { people: Person[] }) => (
+  <div className="waiting">
+    <p className="status">Yol süreleri hesaplanıyor…</p>
+    <ul className="bars" aria-hidden="true">
+      {people.map((p, k) => (
+        <li key={p.id}>
+          <span className="who">{nameOf(p, k)}</span>
+          <span className="track">
+            <span style={{ width: `${88 - k * 9}%` }} />
+          </span>
+        </li>
+      ))}
+    </ul>
+  </div>
 );
 
 export function Results({ areas, people, kind, selected, onSelect, votes }: Props) {
@@ -50,31 +68,47 @@ export function Results({ areas, people, kind, selected, onSelect, votes }: Prop
         const id = areaKey(a);
         const voters = people.filter((_, k) => votes?.of[k] === id);
         const mine = votes?.mine === id;
-        const shown = a.venues.filter((v) => (kind === "all" ? v.kind === "cafe" || v.kind === "restaurant" : v.kind === kind)).slice(0, 6);
+        const kinds: VenueKind[] = kind === "all" ? ["cafe", "restaurant"] : [kind];
+        const groups = kinds.map((k) => [k, a.venues.filter((v) => v.kind === k).slice(0, 6 / kinds.length + 1)] as const).filter(([, list]) => list.length);
+        const shown = groups.reduce((sum, [, list]) => sum + list.length, 0);
         const total = countOf(a, kind);
         const gap = minutes(Math.max(...a.seconds)) - minutes(Math.min(...a.seconds));
         return (
           <li key={`${a.name}|${a.district}`} className={on ? "on" : undefined}>
             <button type="button" className="pick" aria-expanded={on} onClick={() => onSelect(i)}>
+              <span className="number">{i + 1}</span>
               <span className="area-name">{a.name}</span>
               {a.name !== a.district && <span className="district">{a.district}</span>}
               <span className="gap">{gap === 0 ? "Herkese eşit yol" : `Aradaki fark ${gap} dk`}</span>
+              {!on && (
+                <span className="brief">
+                  {people.map((p, k) => (
+                    <span key={p.id}>
+                      <i style={{ background: p.color }} />
+                      <span className="hidden">{nameOf(p, k)}</span> {minutes(a.seconds[k])}
+                      <small> dk</small>
+                    </span>
+                  ))}
+                </span>
+              )}
             </button>
-            <ul className="bars">
-              {people.map((p, k) => (
-                <li key={p.id}>
-                  <span className="who">{nameOf(p, k)}</span>
-                  <span className="track">
-                    <span style={{ width: `${(a.seconds[k] / longest) * 100}%`, background: p.color }} />
-                  </span>
-                  <span className="min">
-                    {minutes(a.seconds[k])}
-                    <small> dk</small>
-                  </span>
-                  {on && a.rides[k] && <Rides rides={a.rides[k]} />}
-                </li>
-              ))}
-            </ul>
+            {on && (
+              <ul className="bars">
+                {people.map((p, k) => (
+                  <li key={p.id}>
+                    <span className="who">{nameOf(p, k)}</span>
+                    <span className="track">
+                      <span style={{ width: `${(a.seconds[k] / longest) * 100}%`, background: p.color }} />
+                    </span>
+                    <span className="min">
+                      {minutes(a.seconds[k])}
+                      <small> dk</small>
+                    </span>
+                    {a.rides[k] && <Rides rides={a.rides[k]} />}
+                  </li>
+                ))}
+              </ul>
+            )}
             {votes && (votes.mine !== undefined || voters.length > 0) && (
               <div className="vote">
                 {votes.mine !== undefined && (
@@ -92,18 +126,22 @@ export function Results({ areas, people, kind, selected, onSelect, votes }: Prop
             {on && (
               <div className="venues">
                 <p>
-                  Yürüme mesafesinde {total} {KIND_TEXT[kind]} var{total > shown.length ? ". Merkeze en yakınları:" : ":"}
+                  Çevrede {total} {KIND_TEXT[kind]} var{total > shown ? ". En yakınları:" : ":"}
                 </p>
-                <ul>
-                  {shown.map((v) => (
-                    <li key={`${v.name}${v.lat}`}>
-                      <a href={directions(v.lat, v.lon)} target="_blank" rel="noreferrer">
-                        {v.name}
-                      </a>
-                      {kind === "all" && <span>{KIND_LABELS[v.kind]}</span>}
-                    </li>
+                <dl>
+                  {groups.map(([k, list]) => (
+                    <div key={k}>
+                      <dt>{KIND_LABELS[k]}</dt>
+                      <dd>
+                        {list.map((v) => (
+                          <a key={`${v.name}${v.lat}`} href={directions(v.lat, v.lon)} target="_blank" rel="noreferrer">
+                            {v.name}
+                          </a>
+                        ))}
+                      </dd>
+                    </div>
                   ))}
-                </ul>
+                </dl>
                 <a className="go" href={directions(a.lat, a.lon)} target="_blank" rel="noreferrer">
                   {a.name} için yol tarifi al
                 </a>
