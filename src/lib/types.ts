@@ -16,6 +16,8 @@ export type Mode = (typeof MODES)[number];
 export type Traveller = Point & { mode: Mode };
 /** Bir buluşma bölgesi ve her kişinin oraya yol süresi (saniye, istekteki kişi sırasıyla). */
 export type TimedArea = Area & { seconds: number[] };
+/** Araç yolu: [boylam, enlem] noktaları. */
+export type Road = [number, number][];
 /** Binilecek hat ve inilecek durak. */
 export type Ride = { line: string; to: string };
 /** rides: kişi sırasıyla binilecek hatlar; boş liste yürüyüş, null araçla gelen. */

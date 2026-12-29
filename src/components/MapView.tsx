@@ -6,11 +6,14 @@ import { useEffect, useRef } from "react";
 import { CITIES, type City } from "@/lib/cities";
 import type { Point, RankedArea } from "@/lib/types";
 import { nameOf, type Person } from "./people";
+import type { Roads } from "./roads";
 
 type Props = {
   city: City;
   people: Person[];
   areas: RankedArea[];
+  /** Araçla gelenlerin yolu; yolu olmayan kişi noktalı düz çizgiyle bağlanır. */
+  roads: Roads;
   selected: number;
   picking: boolean;
   /** Yalnızca bu kişinin işareti sürüklenebilir; verilmezse hepsi. */
@@ -48,13 +51,24 @@ export default function MapView(props: Props) {
         if (layer.type === "symbol" && JSON.stringify(layer.layout?.["text-field"] ?? "").includes("name"))
           m.setLayoutProperty(layer.id, "text-field", ["coalesce", ["get", "name:tr"], ["get", "name"]]);
       m.addSource("links", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      const names = m.getStyle().layers.find((layer) => layer.type === "symbol")?.id; // semt adları çizgilerin üstünde kalsın
       m.addLayer({
         id: "links",
         type: "line",
         source: "links",
+        filter: ["!", ["get", "road"]],
         layout: { "line-cap": "round" },
         paint: { "line-color": ["get", "color"], "line-width": 3, "line-dasharray": [0.1, 2] },
-      });
+      }, names);
+      m.addLayer({
+        id: "roads",
+        type: "line",
+        source: "links",
+        filter: ["get", "road"],
+        layout: { "line-cap": "round", "line-join": "round" },
+        // Aynı yoldan gelenlerin çizgileri üst üste binmez, yan yana gider.
+        paint: { "line-color": ["get", "color"], "line-width": 4, "line-offset": ["get", "shift"] },
+      }, names);
       drawLinks(m, latest.current);
     });
     map.current = m;
@@ -112,6 +126,10 @@ export default function MapView(props: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [JSON.stringify(people), JSON.stringify(areas.map((a) => [a.name, a.lat])), selected, movable]);
 
+  useEffect(() => {
+    if (map.current) drawLinks(map.current, latest.current);
+  }, [props.roads]);
+
   // Yeni konum veya yeni öneri gelince hepsi görünsün.
   const frame = [...people.flatMap((p) => (p.place ? [[p.place.lon, p.place.lat]] : [])), ...areas.map((a) => [a.lon, a.lat])];
   const frameKey = JSON.stringify(frame);
@@ -126,21 +144,23 @@ export default function MapView(props: Props) {
   return <div ref={box} className={`map${picking ? " picking" : ""}`} role="region" aria-label={`${CITIES[city].name} haritası`} />;
 }
 
-function drawLinks(m: MapLibre, { people, areas, selected }: Props) {
+function drawLinks(m: MapLibre, { people, areas, selected, roads }: Props) {
   const source = m.getSource("links") as GeoJSONSource | undefined;
   const area = areas[selected];
+  const count = people.filter((p) => roads[p.id]).length;
+  let order = 0;
   source?.setData({
     type: "FeatureCollection",
-    features: people.flatMap((p) =>
-      p.place && area
-        ? [
-            {
-              type: "Feature" as const,
-              properties: { color: p.color },
-              geometry: { type: "LineString" as const, coordinates: [[p.place.lon, p.place.lat], [area.lon, area.lat]] },
-            },
-          ]
-        : [],
-    ),
+    features: people.flatMap((p) => {
+      if (!p.place || !area) return [];
+      const road = roads[p.id];
+      return [
+        {
+          type: "Feature" as const,
+          properties: { color: p.color, road: !!road, shift: road ? (order++ - (count - 1) / 2) * 4 : 0 },
+          geometry: { type: "LineString" as const, coordinates: road ?? [[p.place.lon, p.place.lat], [area.lon, area.lat]] },
+        },
+      ];
+    }),
   });
 }

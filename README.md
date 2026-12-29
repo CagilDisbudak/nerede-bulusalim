@@ -8,6 +8,7 @@ Arkadaşlarının geldiği yerleri ekle, İstanbul, Ankara ya da İzmir'de **yol
   sonra zamanı ve semti birlikte seçin. Üyelik yok.
 - **Araçla ya da toplu taşımayla:** herkes kendi ulaşımını seçer, karışık olabilir. Toplu taşımada
   süreyle birlikte binilecek hatlar da görünür ("**Marmaray** ile Yenikapı, **M2** ile Taksim"). Ankara'da yalnızca araç var.
+- **Haritada yol:** araçla gelenin geçeceği yol çizilir. Toplu taşımayla gelen noktalı düz çizgiyle bağlanır.
 - **Karar:** çoğunluk aynı semtte anlaşınca yer ve saat hazır mesaj olarak paylaşılır, takvime eklenir.
 - **Mekan türü:** kafe, restoran, bar, park ya da sinema seçince semtler o türün bolluğuna göre yeniden sıralanır.
 
@@ -80,6 +81,7 @@ yeniden hesapla.
 
 - Konumlar yaklaşık 100 metreye yuvarlanıp, isimsiz olarak, yol sürelerini hesaplayan OSRM sunucusuna gönderilir. Toplu taşımayla
   gelenlerin konumu bu sunucuya hiç gitmez.
+- Grupta başkasının yol çizgisi tam yerinden değil, ekranda görünen yaklaşık (1 km) konumundan başlar.
 - Tek başına kullanımda isimler tarayıcıdan çıkmaz ve hiçbir şey veritabanına yazılmaz.
 - Grup buluşmasında ad, yuvarlanmış konum, ulaşım, oylar ve uygun zamanlar veritabanında tutulur. Linki açanlar adı ve semti görür, konumu
   yaklaşık 1 km hassasiyetle, toplu taşımayla gelenin bineceği hatları da birlikte görür.

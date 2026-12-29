@@ -19,6 +19,7 @@ export function Sources({ city, modes }: { city: City; modes: Mode[] }) {
         "Toplu taşıma süreleri ve hatları hafta içi akşam seferlerine göredir; yürüme ve bekleme dahil, minibüs ve dolmuş hariçtir. Otobüsler trafikte gecikebilir. "}
       {car && transit && "Trafik varsa arabayla gelenin yolu göründüğünden uzun sürer. "}
       {!TRANSIT_SOURCE[city] && "Ankara’da şimdilik yalnızca araç süreleri var; kullanıma açık sefer verisi bulunamadı. "}
+      {car && "Haritada dolu çizgi araç yolu, noktalı çizgi yalnızca yöndür. "}
       Mekân listesi eksik olabilir. Kaynaklar: {car && <><a href="https://project-osrm.org" {...out}>OSRM</a>, </>}
       {transit && <><a href={transit.href} {...out}>{transit.name}</a>, </>}
       <a href="https://www.openstreetmap.org/copyright" {...out}>OpenStreetMap</a>.
