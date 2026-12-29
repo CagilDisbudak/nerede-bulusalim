@@ -1,21 +1,32 @@
-import areas from "@/data/areas.json";
+import { CITIES, type City, CITY_KEYS, CITY_NAMES } from "./cities";
+import { AREAS, PLACES } from "./data";
 import { NoDatabase } from "./db";
-import { inIstanbul } from "./geo";
+import { placeIn } from "./geo";
 import type { Entry } from "./meetings";
 import { travelTable } from "./osrm";
 import { rankAreas } from "./rank";
-import { transitTable } from "./transit";
-import { type Area, type Kind, KINDS, MAX_DAYS_AHEAD, type Mode, MODES, type Point, type Traveller } from "./types";
+import { transitOf } from "./transit";
+import { type Kind, KINDS, MAX_DAYS_AHEAD, type Mode, MODES, type Point, type RankedArea, type Traveller } from "./types";
 
 export const fail = (status: number, error: string) => Response.json({ error }, { status });
 
 /** Süreler kişinin geliş biçimine göre bulunur; toplu taşımayla gelenin konumu dış servise gitmez. */
-export async function rankFor(people: Traveller[], kind: Kind) {
-  const all = areas as Area[];
+export async function rankFor(city: City, people: Traveller[], kind: Kind): Promise<RankedArea[]> {
+  const all = AREAS[city];
   const drivers = people.filter((p) => p.mode === "car");
-  const byCar = drivers.length ? await travelTable(drivers, all) : [];
-  return rankAreas(all, people.map((p) => (p.mode === "car" ? byCar[drivers.indexOf(p)] : transitTable([p], all)[0])), kind);
+  const [byCar, transit] = await Promise.all([
+    drivers.length ? travelTable(drivers, all) : [],
+    drivers.length < people.length ? transitOf(city) : null,
+  ]);
+  const table = people.map((p) => (p.mode === "car" ? byCar[drivers.indexOf(p)] : all.map((a) => transit!.seconds(p, a))));
+  return rankAreas(all, table, kind).map((area) => ({
+    ...area,
+    rides: people.map((p) => (p.mode === "car" ? null : transit!.rides(p, area))),
+  }));
 }
+
+/** Noktanın bulunduğu şehir; desteklenen şehirlerin dışındaysa null. */
+export const cityOf = (p: Point) => CITY_KEYS.find((city) => placeIn(city, p, PLACES[city])) ?? null;
 
 export const parseKind = (value: unknown): Kind | null => KINDS.find((k) => k === value) ?? null;
 export const parseMode = (value: unknown): Mode | null => MODES.find((m) => m === value) ?? null;
@@ -32,13 +43,14 @@ export function parsePoint(value: unknown): Point | null {
   if (typeof v?.lat !== "number" || typeof v?.lon !== "number") return null;
   // Yaklaşık 100 metreye yuvarla: tam adres ne yol servisine ne de veritabanına gider.
   const p = { lat: Math.round(v.lat * 1000) / 1000, lon: Math.round(v.lon * 1000) / 1000 };
-  return inIstanbul(p) ? p : null;
+  return cityOf(p) && p;
 }
 
 export function parseTraveller(value: unknown): Traveller | null {
   const point = parsePoint(value);
   const mode = parseMode((value as { mode?: unknown } | null)?.mode ?? "car");
-  return point && mode && { ...point, mode };
+  if (!point || !mode || (mode === "transit" && !CITIES[cityOf(point)!].transit)) return null;
+  return { ...point, mode };
 }
 
 export function parseEntry(value: unknown): Entry | null {
@@ -63,4 +75,4 @@ export async function guarded(run: () => Promise<Response>) {
 }
 
 export const GONE = "Bu buluşma bulunamadı ya da süresi doldu.";
-export const BAD_ENTRY = "Adını ve İstanbul içinde bir yer ekle.";
+export const BAD_ENTRY = `Adını ve ${CITY_NAMES} içinde bir yer ekle.`;

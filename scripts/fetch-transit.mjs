@@ -1,9 +1,13 @@
-// Toplu taşıma kaynaklarını .cache/transit altına indirir. Kaynak: İBB Açık Veri Portalı (İBB Açık Veri Lisansı).
+// Toplu taşıma kaynaklarını .cache/transit altına indirir. Kaynaklar: İBB ve İzmir Büyükşehir açık veri portalları.
+// Ankara yok: EGO'nun açık lisanslı durak ve sefer verisi bulunamadı (Aralık 2026).
 // Sunucu büyük dosyalarda bağlantıyı sık sık yarıda kesiyor; bu yüzden boyut her seferinde denetlenir.
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 
-const DIR = ".cache/transit";
+const ROOT = ".cache/transit";
+const DIR = `${ROOT}/istanbul`;
+const IZMIR = `${ROOT}/izmir`;
+const FERRY = "https://openapi.izmir.bel.tr/api/izdeniz";
 const UA = "transit-table-build/0.1";
 const IETT = "https://data.ibb.gov.tr/dataset/8540e256-6df5-4719-85bc-e64e91508ede/resource";
 const RAIL = "https://data.ibb.gov.tr/dataset/121a9892-7945-419a-9b89-49f6083926df/resource";
@@ -24,6 +28,13 @@ const FILES = {
     "https://data.ibb.gov.tr/dataset/04ec9805-2483-46c7-914f-30c50857a846/resource/3dc8203f-3613-48a8-85e9-24fffb7821ad/download/rayli_sistem_istasyon_poi_verisi.geojson",
 };
 
+const IZMIR_FILES = {
+  "bus.zip": "https://www.eshot.gov.tr/gtfs/bus-eshot-gtfs.zip",
+  "metro.zip": "https://www.izmirmetro.com.tr/gtfs/rail-metro-gtfs.zip",
+  "tram.zip": "https://www.tramizmir.com/gtfs/rail-tramizmir-gtfs.zip",
+  "izban.zip": "https://www.izban.com.tr/gtfs/rail-izban-gtfs.zip",
+};
+
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function retry(what, run, tries = 8) {
@@ -37,8 +48,8 @@ async function retry(what, run, tries = 8) {
   }
 }
 
-async function download(name, url) {
-  const path = `${DIR}/${name}`;
+async function download(dir, name, url) {
+  const path = `${dir}/${name}`;
   if (existsSync(path)) return;
   await retry(name, async () => {
     const head = await fetch(url, { method: "HEAD", headers: { "User-Agent": UA } });
@@ -47,6 +58,7 @@ async function download(name, url) {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const body = Buffer.from(await res.arrayBuffer());
     if (size && body.length !== size) throw new Error(`eksik indi (${body.length}/${size})`);
+    if (name.endsWith(".zip") && body.readUInt32BE(0) !== 0x504b0304) throw new Error("ZIP yerine web sayfası geldi");
     writeFileSync(`${path}.part`, body);
     renameSync(`${path}.part`, path);
   });
@@ -101,9 +113,45 @@ async function timetables() {
   console.log(`metro.json ${out.length} hat, ${date} 18:00, yanıtsız ${failed}`);
 }
 
+/** İzmir vapurları: iskele çiftleri arasında hafta içi seferler. GTFS bağlantısı bozuk olduğu için servisten alınır. */
+async function ferries() {
+  const path = `${IZMIR}/ferries.json`;
+  if (existsSync(path)) return;
+  const get = (what) =>
+    retry(what, async () => {
+      const res = await fetch(`${FERRY}/${what}`, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(25_000) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    }, 4);
+  const piers = (await get("iskeleler")).filter((p) => p.AktifMi).map((p) => ({ id: p.IskeleId, name: p.Adi, lat: p.Enlem, lon: p.Boylam }));
+  const pairs = piers.flatMap((a) => piers.filter((b) => a !== b).map((b) => [a.id, b.id]));
+  const sailings = [];
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    for (let pair; (pair = pairs.pop()); ) {
+      for (const line of await get(`vapursaatleri/${pair.join("/")}/1/1`))
+        for (const row of line.seferSatirlari) {
+          const from = row.seferSaatleri[0]?.KalkisSaati, to = row.seferSaatleri.at(-1)?.VarisSaati;
+          if (from && to && !row.IptalMi) sailings.push([...pair, from, to]);
+        }
+    }
+  }));
+  writeFileSync(path, JSON.stringify({ piers, sailings }));
+  console.log(`ferries.json ${piers.length} iskele, ${sailings.length} sefer`);
+}
+
+mkdirSync(IZMIR, { recursive: true });
 mkdirSync(`${DIR}/iett`, { recursive: true });
 mkdirSync(`${DIR}/rail`, { recursive: true });
-await Promise.all([...Object.entries(FILES).map(([name, url]) => download(name, url)), timetables()]);
+await Promise.all([
+  ...Object.entries(FILES).map(([name, url]) => download(DIR, name, url)),
+  ...Object.entries(IZMIR_FILES).map(([name, url]) => download(IZMIR, name, url)),
+  timetables(),
+  ferries(),
+]);
+for (const name of Object.keys(IZMIR_FILES)) {
+  const out = `${IZMIR}/${name.replace(".zip", "")}`;
+  if (!existsSync(out)) execFileSync("unzip", ["-ojq", `${IZMIR}/${name}`, "*.txt", "-x", "*shapes.txt", "-d", out]); // -j: klasör adlarını at
+}
 if (!existsSync(`${DIR}/iett/stop_times.txt`)) {
   execFileSync("unzip", ["-oq", `${DIR}/iett/stop_times.zip`, "stop_times.txt", "-d", `${DIR}/iett`]);
 }

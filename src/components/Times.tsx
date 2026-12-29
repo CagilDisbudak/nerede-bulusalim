@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { MAX_TIMES, type Meeting } from "@/lib/types";
-import { dayOf, hourOf, istanbulNow } from "@/lib/when";
+import { dayOf, hourOf, turkeyNow } from "@/lib/when";
 
 type Props = {
   times: Meeting["times"];
@@ -60,7 +60,7 @@ export function Times({ times, people, mine, busy, onFit }: Props) {
             aria-label="Önereceğin gün ve saat"
             required
             value={draft}
-            onFocus={(e) => (e.currentTarget.min = istanbulNow())}
+            onFocus={(e) => (e.currentTarget.min = turkeyNow())}
             onChange={(e) => setDraft(e.target.value.slice(0, 16))}
           />
           <button type="submit" disabled={busy || !draft}>

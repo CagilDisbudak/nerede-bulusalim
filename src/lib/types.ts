@@ -1,17 +1,25 @@
+import type { City } from "./cities";
+
 export type Point = { lat: number; lon: number };
 export type Place = Point & { name: string; district: string };
-export type Venue = Point & { name: string; kind: "cafe" | "restaurant" };
-/** count: tüm mekânlar, cafes: bunların kafe olanları. venues her türden en yakın 6 mekânı içerir. */
-export type Area = Place & { count: number; cafes: number; venues: Venue[] };
+export type Venue = Point & { name: string; kind: VenueKind };
+/** counts: yürüme mesafesindeki mekânlar, türe göre. venues her türden en yakın 6 mekânı içerir. */
+export type Area = Place & { counts: Record<VenueKind, number>; venues: Venue[] };
 
-export const KINDS = ["all", "cafe", "restaurant"] as const;
+/** all: kafe ve restoran birlikte. */
+export const KINDS = ["all", "cafe", "restaurant", "bar", "park", "cinema"] as const;
 export type Kind = (typeof KINDS)[number];
+export type VenueKind = Exclude<Kind, "all">;
 export const MODES = ["car", "transit"] as const;
 export type Mode = (typeof MODES)[number];
 /** Nereden ve nasıl geldiği. */
 export type Traveller = Point & { mode: Mode };
 /** Bir buluşma bölgesi ve her kişinin oraya yol süresi (saniye, istekteki kişi sırasıyla). */
-export type RankedArea = Area & { seconds: number[] };
+export type TimedArea = Area & { seconds: number[] };
+/** Binilecek hat ve inilecek durak. */
+export type Ride = { line: string; to: string };
+/** rides: kişi sırasıyla binilecek hatlar; boş liste yürüyüş, null araçla gelen. */
+export type RankedArea = TimedArea & { rides: (Ride[] | null)[] };
 
 export const MIN_PEOPLE = 2;
 export const MAX_PEOPLE = 5;
@@ -22,6 +30,7 @@ export const MAX_DAYS_AHEAD = 30;
 export type Meeting = {
   me: { slot: number; owner: boolean } | null;
   failed: boolean;
+  city: City;
   kind: Kind;
   areas: RankedArea[];
   /** Önerilen zamanlar (ISO, erkenden geçe) ve uyan kişilerin sıraları. over: zamanı geçti. */

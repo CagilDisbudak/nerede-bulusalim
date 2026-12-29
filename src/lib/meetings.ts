@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
-import places from "@/data/places.json";
+import type { City } from "./cities";
+import { PLACES } from "./data";
 import type { Db } from "./db";
 import { nearest } from "./geo";
 import { areaKey } from "./rank";
@@ -8,16 +9,16 @@ import { type Kind, MAX_PEOPLE, MAX_TIMES, type Meeting, MIN_PEOPLE, type Ranked
 export const DAYS = 7;
 export type Entry = Traveller & { name: string };
 type Row = Entry & { slot: number; key_hash: string; owner: boolean; vote: string | null };
-type Rank = (people: Traveller[], kind: Kind) => Promise<RankedArea[]>;
+type Rank = (city: City, people: Traveller[], kind: Kind) => Promise<RankedArea[]>;
 
 const hash = (key: string) => createHash("sha256").update(key).digest("hex");
 const token = (bytes: number) => randomBytes(bytes).toString("base64url");
 const coarse = (n: number) => Math.round(n * 100) / 100;
 
-export async function createMeeting(db: Db, me: Entry) {
+export async function createMeeting(db: Db, city: City, me: Entry) {
   await db.query("DELETE FROM meetings WHERE expires_at < now()");
   const id = token(9);
-  await db.query("INSERT INTO meetings (id, expires_at) VALUES ($1, now() + make_interval(days => $2))", [id, DAYS]);
+  await db.query("INSERT INTO meetings (id, city, expires_at) VALUES ($1, $2, now() + make_interval(days => $3))", [id, city, DAYS]);
   const key = await addPerson(db, id, me, true);
   return { id, key: key! };
 }
@@ -40,16 +41,18 @@ async function addPerson(db: Db, id: string, me: Entry, owner: boolean): Promise
 }
 
 async function alive(db: Db, id: string) {
-  const { rows } = await db.query<{ ranked_for: string | null; ranked: RankedArea[] | null; kind: Kind }>(
-    "SELECT ranked_for, ranked, kind FROM meetings WHERE id = $1 AND expires_at > now()",
+  const { rows } = await db.query<{ ranked_for: string | null; ranked: RankedArea[] | null; kind: Kind; city: City }>(
+    "SELECT ranked_for, ranked, kind, city FROM meetings WHERE id = $1 AND expires_at > now()",
     [id],
   );
   return rows[0];
 }
 
-/** Anahtar bu buluşmada geçerliyse kaydı günceller, değilse yeni kişi ekler. */
-export async function saveMe(db: Db, id: string, key: string | null, me: Entry) {
-  if (!(await alive(db, id))) return { status: "missing" as const };
+/** Anahtar bu buluşmada geçerliyse kaydı günceller, değilse yeni kişi ekler. Herkes buluşmanın şehrinde olmalı. */
+export async function saveMe(db: Db, id: string, key: string | null, city: City, me: Entry) {
+  const meeting = await alive(db, id);
+  if (!meeting) return { status: "missing" as const };
+  if (meeting.city !== city) return { status: "elsewhere" as const, city: meeting.city };
   if (key) {
     const { rows } = await db.query(
       "UPDATE people SET name = $3, lat = $4, lon = $5, mode = $6 WHERE meeting_id = $1 AND key_hash = $2 RETURNING slot",
@@ -132,11 +135,11 @@ export async function viewMeeting(db: Db, id: string, key: string | null, rank: 
   let failed = false;
   if (rows.length >= MIN_PEOPLE) {
     // Yalnızca birinin yeri ya da ulaşımı veya mekan türü değişince yeniden sıralanır; sonuç buluşmayla saklanır.
-    const key = `${meeting.kind};${rows.map((p) => `${p.lat},${p.lon},${p.mode}`).join(";")}`;
+    const key = `${meeting.city};${meeting.kind};${rows.map((p) => `${p.lat},${p.lon},${p.mode}`).join(";")}`;
     if (meeting.ranked_for === key && meeting.ranked) areas = meeting.ranked;
     else {
       try {
-        areas = await rank(rows.map(({ lat, lon, mode }) => ({ lat, lon, mode })), meeting.kind);
+        areas = await rank(meeting.city, rows.map(({ lat, lon, mode }) => ({ lat, lon, mode })), meeting.kind);
         await db.query("UPDATE meetings SET ranked_for = $2, ranked = $3::jsonb WHERE id = $1", [id, key, JSON.stringify(areas)]);
       } catch (error) {
         console.error("buluşma sıralaması:", error);
@@ -151,6 +154,7 @@ export async function viewMeeting(db: Db, id: string, key: string | null, rank: 
   return {
     me: me ? { slot: me.slot, owner: me.owner } : null,
     failed,
+    city: meeting.city,
     kind: meeting.kind,
     areas,
     times: times.rows.map((t) => ({ at: t.at.toISOString(), slots: t.slots, over: t.over })),
@@ -158,7 +162,7 @@ export async function viewMeeting(db: Db, id: string, key: string | null, rank: 
       slot: p.slot,
       name: p.name,
       mode: p.mode,
-      label: nearest(p, places).name,
+      label: nearest(p, PLACES[meeting.city]).name,
       // Başkasının konumu yaklaşık 1 km'ye yuvarlanır; tam noktayı yalnızca sahibi görür.
       lat: p === me ? p.lat : coarse(p.lat),
       lon: p === me ? p.lon : coarse(p.lon),

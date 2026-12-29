@@ -98,7 +98,9 @@ main.lost { display: block; height: auto; padding: 18vh 24px; max-width: 480px; 
 .on .area-name { color: var(--erguvan); }
 .district { color: var(--quiet); }
 .gap { margin-left: auto; color: var(--quiet); font-size: 15px; }
-.bars li { display: grid; grid-template-columns: 84px 1fr 52px; align-items: center; gap: 10px; height: 28px; }
+.bars li { display: grid; grid-template-columns: 84px 1fr 52px; align-items: center; gap: 0 10px; min-height: 28px; }
+.rides { grid-column: 2 / -1; margin: -2px 0 6px; color: var(--quiet); font-size: 15px; line-height: 1.35; }
+.rides b { color: var(--ink); }
 .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .track span { display: block; height: 12px; border-radius: 0 6px 6px 0; transition: width 0.45s ease; }
 .min { font: 700 26px/1 var(--font-sign), sans-serif; text-align: right; font-variant-numeric: tabular-nums; }

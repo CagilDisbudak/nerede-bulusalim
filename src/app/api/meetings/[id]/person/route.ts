@@ -1,4 +1,5 @@
-import { BAD_ENTRY, fail, GONE, guarded, keyOf, parseEntry } from "@/lib/api";
+import { BAD_ENTRY, cityOf, fail, GONE, guarded, keyOf, parseEntry } from "@/lib/api";
+import { CITIES } from "@/lib/cities";
 import { db } from "@/lib/db";
 import { removePerson, saveMe } from "@/lib/meetings";
 import { MAX_PEOPLE } from "@/lib/types";
@@ -10,8 +11,9 @@ export async function PUT(request: Request, ctx: Ctx) {
   const me = parseEntry(await request.json().catch(() => null));
   if (!me) return fail(400, BAD_ENTRY);
   return guarded(async () => {
-    const saved = await saveMe(await db(), id, keyOf(request), me);
+    const saved = await saveMe(await db(), id, keyOf(request), cityOf(me)!, me);
     if (saved.status === "missing") return fail(404, GONE);
+    if (saved.status === "elsewhere") return fail(400, `Bu buluşmanın şehri ${CITIES[saved.city].name}. O şehirden bir yer ekle.`);
     if (saved.status === "full") return fail(409, `Bu buluşma dolu: en çok ${MAX_PEOPLE} kişi katılabilir.`);
     return Response.json({ key: saved.key });
   });

@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
-import areasJson from "@/data/areas.json";
-import placesJson from "@/data/places.json";
-import { inIstanbul, metres } from "./geo";
+import { cityOf } from "./api";
+import { CITY_KEYS } from "./cities";
+import { AREAS, PLACES } from "./data";
+import { metres } from "./geo";
 import { rankAreas, score, venueBonus } from "./rank";
 import { fold, searchPlaces } from "./search";
-import { MAX_PEOPLE, type Area } from "./types";
+import { type Area, MAX_PEOPLE, type VenueKind } from "./types";
 
-const area = (name: string, lat: number): Area => ({ name, district: "x", lat, lon: 29, count: 20, cafes: 10, venues: [] });
+const placesJson = PLACES.istanbul;
+const counts = (cafe: number, restaurant: number, rest = {}) => ({ cafe, restaurant, bar: 0, park: 0, cinema: 0, ...rest });
+const area = (name: string, lat: number): Area => ({ name, district: "x", lat, lon: 29, counts: counts(10, 10), venues: [] });
 const areas = [area("A", 41.0), area("B", 41.05), area("C", 41.1), area("D", 41.15)];
 
 describe("rankAreas", () => {
@@ -27,23 +30,30 @@ describe("rankAreas", () => {
   });
 
   it("yakın sürelerde mekânı bol semti öne alır, ama avantaj 3 dakikayı geçmez", () => {
-    const lively = { ...areas[1], count: 60 };
+    const lively = { ...areas[1], counts: counts(30, 30) };
     expect(rankAreas([areas[0], lively], [[1200, 1260], [1200, 1260]])[0].name).toBe("B");
     expect(rankAreas([areas[0], lively], [[1200, 1500], [1200, 1500]])[0].name).toBe("A");
     expect([venueBonus(1), venueBonus(14), venueBonus(100_000)]).toEqual([0, 0, 180]);
   });
 
   it("tür seçilince o türden mekânı az olan semti atlar, süreler doğru semtte kalır", () => {
-    const list = [{ ...areas[0], cafes: 2 }, { ...areas[1], cafes: 17 }];
+    const list = [{ ...areas[0], counts: counts(2, 18, { park: 1 }) }, { ...areas[1], counts: counts(17, 3, { bar: 2 }) }];
     const table = [[100, 200], [100, 300]];
     expect(rankAreas(list, table)[0].name).toBe("A");
     expect(rankAreas(list, table, "cafe")).toMatchObject([{ name: "B", seconds: [200, 300] }]);
     expect(rankAreas(list, table, "restaurant").map((a) => a.name)).toEqual(["A"]);
+    expect(rankAreas(list, table, "bar").map((a) => a.name)).toEqual(["B"]);
+    expect(rankAreas(list, table, "park").map((a) => a.name)).toEqual(["A"]);
+    expect(rankAreas(list, table, "cinema")).toEqual([]);
   });
 
   it("birinin ulaşamadığı bölgeyi önermez", () => {
     expect(rankAreas(areas.slice(0, 2), [[null, 900], [100, 900]]).map((a) => a.name)).toEqual(["B"]);
     expect(rankAreas(areas.slice(0, 1), [[null], [null]])).toEqual([]);
+  });
+
+  it("ilk öneriden çok daha uzak yeri listeyi doldurmak için eklemez", () => {
+    expect(rankAreas(areas.slice(0, 3), [[1200, 2400, 9000], [1200, 2400, 9000]]).map((a) => a.name)).toEqual(["A", "B"]);
   });
 
   it("en çok üç ve birbirinden uzak bölge verir", () => {
@@ -67,19 +77,27 @@ describe("arama", () => {
 });
 
 describe("veri", () => {
-  it("bölgeler OSRM sınırına sığar, İstanbul içindedir ve mekân içerir", () => {
-    expect(areasJson.length + MAX_PEOPLE).toBeLessThanOrEqual(100);
-    for (const a of areasJson) {
-      expect(inIstanbul(a)).toBe(true);
+  it.each(CITY_KEYS)("%s: bölgeler OSRM sınırına sığar, şehrin içindedir ve listelenen mekânlar yürüme mesafesindedir", (city) => {
+    expect(AREAS[city].length + MAX_PEOPLE).toBeLessThanOrEqual(100);
+    for (const a of AREAS[city]) {
+      expect(cityOf(a)).toBe(city);
       expect(a.district).not.toBe("Adalar");
-      const listed = (kind: string) => a.venues.filter((v) => v.kind === kind).length;
-      expect(listed("cafe")).toBe(Math.min(6, a.cafes));
-      expect(listed("restaurant")).toBe(Math.min(6, a.count - a.cafes));
-      for (const v of a.venues) expect(metres(a, v)).toBeLessThanOrEqual(460);
+      for (const [kind, count] of Object.entries(a.counts) as [VenueKind, number][])
+        expect(a.venues.filter((v) => v.kind === kind)).toHaveLength(Math.min(6, count));
+      for (const v of a.venues) if (v.kind !== "park") expect(metres(a, v)).toBeLessThanOrEqual(v.kind === "cinema" ? 710 : 460);
     }
   });
+  it.each(CITY_KEYS)("%s: listedeki her semt kabul edilir", (city) => {
+    expect(PLACES[city].filter((p) => cityOf(p) !== city)).toEqual([]);
+  });
+  it("komşu iller ve deniz ötesi kabul edilmez", () => {
+    const outside = { Manisa: [38.614, 27.43], Yalova: [40.655, 29.277], Kırıkkale: [39.846, 33.515], Eskişehir: [39.776, 30.52], Bursa: [40.195, 29.06] };
+    for (const [name, [lat, lon]] of Object.entries(outside)) expect(cityOf({ lat, lon }), name).toBeNull();
+  });
   it("bilinen semtler doğru ilçede", () => {
-    const has = (name: string, district: string) => placesJson.some((p) => p.name === name && p.district === district);
-    for (const [n, d] of [["Karaköy", "Beyoğlu"], ["Nişantaşı", "Şişli"], ["Bostancı", "Kadıköy"], ["Florya", "Bakırköy"]]) expect(has(n, d), n).toBe(true);
+    const has = (city: (typeof CITY_KEYS)[number], name: string, district: string) => PLACES[city].some((p) => p.name === name && p.district === district);
+    for (const [n, d] of [["Karaköy", "Beyoğlu"], ["Nişantaşı", "Şişli"], ["Bostancı", "Kadıköy"], ["Florya", "Bakırköy"]]) expect(has("istanbul", n, d), n).toBe(true);
+    for (const [n, d] of [["Kızılay", "Çankaya"], ["Batıkent", "Yenimahalle"], ["Etimesgut", "Etimesgut"]]) expect(has("ankara", n, d), n).toBe(true);
+    for (const [n, d] of [["Alsancak", "Konak"], ["Bostanlı", "Karşıyaka"], ["Alaçatı", "Çeşme"]]) expect(has("izmir", n, d), n).toBe(true);
   });
 });

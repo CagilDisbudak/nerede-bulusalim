@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import places from "@/data/places.json";
+import { CITIES, type City } from "@/lib/cities";
 import { type Kind, MAX_PEOPLE, MIN_PEOPLE, type Mode, type Point, type RankedArea } from "@/lib/types";
+import { useCity } from "./city";
 import { NoArea, Sources } from "./Notes";
 import { COLORS, nameOf, type Person } from "./people";
-import { fromPoint, fromSearch, locateMe, OUTSIDE } from "./place";
-import { KindPicker, ModePicker } from "./Pickers";
+import { fromPoint, fromSearch, loadPlaces, locateMe, outside } from "./place";
+import { CityPicker, KindPicker, ModePicker } from "./Pickers";
 import { PlaceSearch } from "./PlaceSearch";
 import { Results } from "./Results";
 import { Stage } from "./Stage";
@@ -15,14 +16,16 @@ import { Stage } from "./Stage";
 type Answer = { key: string; areas: RankedArea[]; people: number[]; error?: string };
 
 const blank = (id: number, color: string, mode: Mode = "car"): Person => ({ id, name: "", color, mode, place: null });
-const EXAMPLE: [string, string, string, Mode][] = [
-  ["Ayşe", "Kadıköy", "Kadıköy", "transit"],
-  ["Mehmet", "Beylikdüzü", "Beylikdüzü", "car"],
-  ["Can", "Şişli", "Şişli", "transit"],
-];
+const EXAMPLE_NAMES = ["Ayşe", "Mehmet", "Can"];
+const EXAMPLE: Record<City, [string, Mode][]> = {
+  istanbul: [["Kadıköy", "transit"], ["Beylikdüzü", "car"], ["Şişli", "transit"]],
+  ankara: [["Keçiören", "car"], ["Etimesgut", "car"], ["Mamak", "car"]],
+  izmir: [["Karşıyaka", "transit"], ["Buca", "car"], ["Bornova", "transit"]],
+};
 
 export function Planner() {
-  const [people, setPeople] = useState<Person[]>([blank(1, COLORS[0]), blank(2, COLORS[1])]);
+  const [city, setCity] = useCity();
+  const [list, setPeople] = useState<Person[]>([blank(1, COLORS[0]), blank(2, COLORS[1])]);
   const [picking, setPicking] = useState<number | null>(null); // haritadan yeri seçilen kişi
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [selected, setSelected] = useState(0);
@@ -30,6 +33,12 @@ export function Planner() {
   const [retry, setRetry] = useState(0);
   const [note, setNote] = useState("");
 
+  // Başka şehirde seçilen yerler saklı kalır, o şehre dönülünce yine görünür.
+  const people = list.map((p): Person => ({
+    ...p,
+    place: p.place?.city === city ? p.place : null,
+    mode: CITIES[city].transit ? p.mode : "car",
+  }));
   const located = people.filter((p) => p.place);
   const ready = located.length >= MIN_PEOPLE;
   const key = ready ? located.map((p) => `${p.id}:${p.place!.lat.toFixed(3)},${p.place!.lon.toFixed(3)},${p.mode}`).join(";") : "";
@@ -71,14 +80,10 @@ export function Planner() {
   const update = (id: number, change: Partial<Person>) =>
     setPeople((list) => list.map((p) => (p.id === id ? { ...p, ...change } : p)));
 
-  const placeAt = (id: number, point: Point) => {
-    const place = fromPoint(point);
-    if (!place) {
-      setNote(OUTSIDE);
-      return;
-    }
-    setNote("");
-    update(id, { place });
+  const placeAt = async (id: number, point: Point) => {
+    const place = await fromPoint(city, point).catch(() => null);
+    setNote(place ? "" : outside(city));
+    if (place) update(id, { place });
   };
 
   const locate = (id: number) => {
@@ -88,16 +93,18 @@ export function Planner() {
 
   const add = () => {
     const color = COLORS.find((c) => people.every((p) => p.color !== c))!;
-    setPeople([...people, blank(Math.max(...people.map((p) => p.id)) + 1, color, people.at(-1)!.mode)]);
+    setPeople([...list, blank(Math.max(...people.map((p) => p.id)) + 1, color, list.at(-1)!.mode)]);
   };
 
-  const example = () => {
+  const example = async () => {
     setNote("");
     setPicking(null);
+    const places = await loadPlaces(city).catch(() => null);
+    if (!places) return setNote("Bağlantı kurulamadı. İnternetini kontrol edip tekrar dene.");
     setPeople(
-      EXAMPLE.map(([name, semt, district, mode], i) => {
-        const p = places.find((x) => x.name === semt && x.district === district)!;
-        return { id: i + 1, name, color: COLORS[i], mode, place: { lat: p.lat, lon: p.lon, label: semt } };
+      EXAMPLE[city].map(([semt, mode], i) => {
+        const p = places.find((x) => x.name === semt && x.district === semt)!;
+        return { id: i + 1, name: EXAMPLE_NAMES[i], color: COLORS[i], mode, place: fromSearch(city, p) };
       }),
     );
   };
@@ -108,6 +115,7 @@ export function Planner() {
   return (
     <main>
       <Stage
+        city={city}
         people={people}
         areas={areas}
         selected={selected}
@@ -126,6 +134,14 @@ export function Planner() {
         <h1>Nerede buluşalım?</h1>
         <p className="lead">Herkesin geldiği yeri ekle, yolu en adil paylaştıran semti bulalım.</p>
 
+        <CityPicker
+          value={city}
+          onChange={(next) => {
+            setCity(next);
+            setPicking(null);
+            setNote("");
+          }}
+        />
         <ul className="people">
           {people.map((p, i) => (
             <li key={p.id}>
@@ -139,11 +155,12 @@ export function Planner() {
                 onChange={(e) => update(p.id, { name: e.target.value })}
               />
               <PlaceSearch
+                city={city}
                 question={`${nameOf(p, i)} nereden geliyor?`}
                 label={p.place?.label ?? null}
                 onPick={(x) => {
                   setNote("");
-                  update(p.id, { place: fromSearch(x) });
+                  update(p.id, { place: fromSearch(city, x) });
                 }}
                 onLocate={() => locate(p.id)}
                 onUseMap={() => {
@@ -157,14 +174,14 @@ export function Planner() {
                   className="remove"
                   aria-label={`${nameOf(p, i)} listeden çıksın`}
                   onClick={() => {
-                    setPeople(people.filter((x) => x.id !== p.id));
+                    setPeople(list.filter((x) => x.id !== p.id));
                     if (picking === p.id) setPicking(null);
                   }}
                 >
                   ×
                 </button>
               )}
-              {p.place && (
+              {p.place && CITIES[city].transit && (
                 <ModePicker question={`${nameOf(p, i)} nasıl geliyor?`} value={p.mode} onChange={(mode) => update(p.id, { mode })} />
               )}
             </li>
@@ -200,7 +217,7 @@ export function Planner() {
             </p>
           )}
           {current && !current.error && !areas.length && (
-            <NoArea />
+            <NoArea city={city} kind={kind} />
           )}
           {areas.length > 0 && (
             <>
@@ -211,7 +228,7 @@ export function Planner() {
                 selected={selected}
                 onSelect={setSelected}
               />
-              <Sources modes={people.filter((p) => p.place).map((p) => p.mode)} />
+              <Sources city={city} modes={people.filter((p) => p.place).map((p) => p.mode)} />
             </>
           )}
         </div>

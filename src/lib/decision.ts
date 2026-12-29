@@ -34,7 +34,7 @@ function fold(line: string) {
   return out;
 }
 
-export function calendar(id: string, area: RankedArea, at: string, link: string) {
+export function calendar(id: string, city: string, area: RankedArea, at: string, link: string) {
   const start = Date.parse(at);
   const where = area.name === area.district ? area.name : `${area.name}, ${area.district}`;
   return [
@@ -47,7 +47,7 @@ export function calendar(id: string, area: RankedArea, at: string, link: string)
     `DTSTART:${stamp(start)}`,
     `DTEND:${stamp(start + HOURS * 3_600_000)}`,
     `SUMMARY:${escape(`Buluşma: ${area.name}`)}`,
-    `LOCATION:${escape(`${where}, İstanbul`)}`,
+    `LOCATION:${escape(area.name === city ? city : `${where}, ${city}`)}`,
     `GEO:${area.lat};${area.lon}`,
     `DESCRIPTION:${escape(`Ayrıntılar: ${link}`)}`,
     "END:VEVENT",

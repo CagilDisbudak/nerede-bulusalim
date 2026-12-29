@@ -1,6 +1,7 @@
 import { areaKey, countOf } from "@/lib/rank";
-import type { Kind, RankedArea } from "@/lib/types";
+import type { Kind, RankedArea, Ride } from "@/lib/types";
 import { nameOf, type Person } from "./people";
+import { KIND_LABELS } from "./Pickers";
 
 type Votes = {
   /** Kişi sırasıyla her oyun semti. */
@@ -19,9 +20,22 @@ type Props = {
   votes?: Votes;
 };
 
-const KIND_TEXT: Record<Kind, string> = { all: "kafe ve restoran", cafe: "kafe", restaurant: "restoran" };
+const KIND_TEXT: Record<Kind, string> = { all: "kafe ve restoran", cafe: "kafe", restaurant: "restoran", bar: "bar", park: "park", cinema: "sinema" };
 
 const minutes = (s: number) => Math.max(1, Math.round(s / 60));
+
+/** "Marmaray ile Yenikapı, M2 ile Taksim" */
+const Rides = ({ rides }: { rides: Ride[] }) => (
+  <span className="rides">
+    {rides.length === 0 && "Yürüyerek"}
+    {rides.map(({ line, to }, i) => (
+      <span key={i}>
+        {i > 0 && ", "}
+        <b>{line}</b> ile {to}
+      </span>
+    ))}
+  </span>
+);
 
 export function Results({ areas, people, kind, selected, onSelect, votes }: Props) {
   // Herkes toplu taşımayla geliyorsa yol tarifi de öyle açılır; karışıksa seçim haritada yapılır.
@@ -36,6 +50,8 @@ export function Results({ areas, people, kind, selected, onSelect, votes }: Prop
         const id = areaKey(a);
         const voters = people.filter((_, k) => votes?.of[k] === id);
         const mine = votes?.mine === id;
+        const shown = a.venues.filter((v) => (kind === "all" ? v.kind === "cafe" || v.kind === "restaurant" : v.kind === kind)).slice(0, 6);
+        const total = countOf(a, kind);
         const gap = minutes(Math.max(...a.seconds)) - minutes(Math.min(...a.seconds));
         return (
           <li key={`${a.name}|${a.district}`} className={on ? "on" : undefined}>
@@ -55,6 +71,7 @@ export function Results({ areas, people, kind, selected, onSelect, votes }: Prop
                     {minutes(a.seconds[k])}
                     <small> dk</small>
                   </span>
+                  {on && a.rides[k] && <Rides rides={a.rides[k]} />}
                 </li>
               ))}
             </ul>
@@ -75,15 +92,15 @@ export function Results({ areas, people, kind, selected, onSelect, votes }: Prop
             {on && (
               <div className="venues">
                 <p>
-                  Yürüme mesafesinde {countOf(a, kind)} {KIND_TEXT[kind]} var. Merkeze en yakınları:
+                  Yürüme mesafesinde {total} {KIND_TEXT[kind]} var{total > shown.length ? ". Merkeze en yakınları:" : ":"}
                 </p>
                 <ul>
-                  {a.venues.filter((v) => kind === "all" || v.kind === kind).slice(0, 6).map((v) => (
+                  {shown.map((v) => (
                     <li key={`${v.name}${v.lat}`}>
                       <a href={directions(v.lat, v.lon)} target="_blank" rel="noreferrer">
                         {v.name}
                       </a>
-                      {kind === "all" && <span>{v.kind === "cafe" ? "Kafe" : "Restoran"}</span>}
+                      {kind === "all" && <span>{KIND_LABELS[v.kind]}</span>}
                     </li>
                   ))}
                 </ul>

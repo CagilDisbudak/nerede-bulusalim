@@ -3,7 +3,7 @@ import { parseEntry, rankFor } from "./api";
 import { calendar, decide } from "./decision";
 import type { Meeting, RankedArea } from "./types";
 
-const area = (name: string): RankedArea => ({ name, district: "Şişli", lat: 41.06, lon: 28.99, count: 20, cafes: 10, venues: [], seconds: [] });
+const area = (name: string): RankedArea => ({ name, district: "Şişli", lat: 41.06, lon: 28.99, counts: { cafe: 10, restaurant: 10, bar: 0, park: 0, cinema: 0 }, venues: [], seconds: [], rides: [] });
 const person = (slot: number, vote: string | null): Meeting["people"][number] => ({ slot, name: `${slot}`, label: "", lat: 41, lon: 29, mode: "car", vote });
 const areas = [area("Bomonti"), area("Zincirlikuyu")];
 const [B, Z] = ["Bomonti|Şişli", "Zincirlikuyu|Şişli"];
@@ -27,7 +27,7 @@ describe("karar", () => {
     expect(at([time("a", [0, 1, 2], true), time("b", [0, 1])])).toBe("b");
   });
   it("takvim dosyası kurallara uyar", () => {
-    const text = calendar("abc", areas[1], "2027-01-08T16:00:00.000Z", `https://ornek.test/b/${"x".repeat(80)}`);
+    const text = calendar("abc", "İstanbul", areas[1], "2027-01-08T16:00:00.000Z", `https://ornek.test/b/${"x".repeat(80)}`);
     expect(text).toContain("DTSTART:20270108T160000Z\r\nDTEND:20270108T180000Z\r\n");
     expect(text).toContain("LOCATION:Zincirlikuyu\\, Şişli\\, İstanbul");
     for (const line of text.split("\r\n")) expect(Buffer.byteLength(line)).toBeLessThanOrEqual(75);
@@ -42,23 +42,27 @@ describe("karışık ulaşım", () => {
   it("yol servisine yalnızca arabayla gelen gider, süreler kişi sırasını korur", async () => {
     const ask = vi.fn<(url: string) => Promise<Response>>(async () => Response.json({ code: "Ok", durations: [Array(77).fill(600)] }));
     vi.stubGlobal("fetch", ask);
-    const best = await rankFor([{ ...kadikoy, mode: "transit" }, { ...sisli, mode: "car" }], "all");
+    const best = await rankFor("istanbul", [{ ...kadikoy, mode: "transit" }, { ...sisli, mode: "car" }], "all");
     expect(ask).toHaveBeenCalledTimes(1);
     expect(ask.mock.calls[0][0]).toContain("28.992,41.063");
     expect(ask.mock.calls[0][0]).not.toContain("29.029,40.991");
     for (const a of best) {
       expect(a.seconds[1]).toBe(600);
       expect(a.seconds[0]).not.toBe(600);
+      expect(a.rides).toEqual([expect.any(Array), null]);
     }
   });
   it("herkes toplu taşımadaysa yol servisi hiç çağrılmaz", async () => {
     const ask = vi.fn();
     vi.stubGlobal("fetch", ask);
-    expect(await rankFor([{ ...kadikoy, mode: "transit" }, { ...sisli, mode: "transit" }], "all")).toHaveLength(3);
+    expect(await rankFor("istanbul", [{ ...kadikoy, mode: "transit" }, { ...sisli, mode: "transit" }], "all")).toHaveLength(3);
     expect(ask).not.toHaveBeenCalled();
   });
   it("geçersiz ulaşımı reddeder, belirtilmemişi araç sayar", () => {
     expect(parseEntry({ ...sisli, name: "Can", mode: "uçak" })).toBeNull();
     expect(parseEntry({ ...sisli, name: "Can" })!.mode).toBe("car");
+    const kizilay = { lat: 39.92, lon: 32.854, name: "Can" };
+    expect(parseEntry({ ...kizilay, mode: "transit" })).toBeNull(); // Ankara'nın tablosu yok
+    expect(parseEntry({ ...kizilay, mode: "car" })).not.toBeNull();
   });
 });

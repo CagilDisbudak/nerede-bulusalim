@@ -8,7 +8,7 @@ import type { RankedArea } from "./types";
 
 const ayse = { name: "Ayşe", lat: 40.987, lon: 29.028, mode: "car" as const };
 const can = { name: "Can", lat: 41.061, lon: 28.987, mode: "car" as const };
-const area: RankedArea = { name: "Moda", district: "Kadıköy", lat: 40.98, lon: 29.02, count: 20, cafes: 10, venues: [], seconds: [300, 900] };
+const area: RankedArea = { name: "Moda", district: "Kadıköy", lat: 40.98, lon: 29.02, counts: { cafe: 10, restaurant: 10, bar: 0, park: 0, cinema: 0 }, venues: [], seconds: [300, 900], rides: [null, null] };
 const rank = vi.fn(async () => [area]);
 let lite: PGlite;
 let db: Db;
@@ -25,8 +25,8 @@ beforeEach(async () => {
 });
 
 async function pair() {
-  const { id, key } = await createMeeting(db, ayse);
-  const joined = await saveMe(db, id, null, can);
+  const { id, key } = await createMeeting(db, "istanbul", ayse);
+  const joined = await saveMe(db, id, null, "istanbul", can);
   if (joined.status !== "ok") throw new Error("katılamadı");
   return { id, owner: key, guest: joined.key };
 }
@@ -35,17 +35,24 @@ describe("buluşma", () => {
   it("herkes kendi ulaşımını seçer, değişince sıralama yenilenir", async () => {
     const { id, owner, guest } = await pair();
     await viewMeeting(db, id, owner, rank);
-    await saveMe(db, id, guest, { ...can, mode: "transit" });
+    await saveMe(db, id, guest, "istanbul", { ...can, mode: "transit" });
     expect((await viewMeeting(db, id, owner, rank))!.people.map((p) => p.mode)).toEqual(["car", "transit"]);
     expect(rank).toHaveBeenCalledTimes(2);
     const at = ({ lat, lon }: typeof can, mode: string) => ({ lat, lon, mode });
-    expect(rank).toHaveBeenLastCalledWith([at(ayse, "car"), at(can, "transit")], "all");
+    expect(rank).toHaveBeenLastCalledWith("istanbul", [at(ayse, "car"), at(can, "transit")], "all");
+  });
+  it("başka şehirden biri katılamaz, katılan başka şehre geçemez", async () => {
+    const { id, key } = await createMeeting(db, "izmir", { ...ayse, lat: 38.456, lon: 27.12 });
+    expect(await saveMe(db, id, null, "istanbul", can)).toEqual({ status: "elsewhere", city: "izmir" });
+    expect(await saveMe(db, id, key, "istanbul", ayse)).toEqual({ status: "elsewhere", city: "izmir" });
+    const view = (await viewMeeting(db, id, key, rank))!;
+    expect([view.city, view.people.length, view.people[0].label]).toEqual(["izmir", 1, "Karşıyaka"]);
   });
   it("ikinci kişi katılınca öneri çıkar ve sonuç saklanır", async () => {
-    const { id, key } = await createMeeting(db, ayse);
+    const { id, key } = await createMeeting(db, "istanbul", ayse);
     expect((await viewMeeting(db, id, key, rank))!.areas).toEqual([]);
     expect(rank).not.toHaveBeenCalled();
-    await saveMe(db, id, null, can);
+    await saveMe(db, id, null, "istanbul", can);
     expect((await viewMeeting(db, id, key, rank))!.areas).toEqual([area]);
     await viewMeeting(db, id, null, rank);
     expect(rank).toHaveBeenCalledTimes(1);
@@ -54,7 +61,7 @@ describe("buluşma", () => {
   it("biri yer değiştirince yeniden hesaplar, kişi sayısı artmaz", async () => {
     const { id, guest } = await pair();
     await viewMeeting(db, id, guest, rank);
-    await saveMe(db, id, guest, { ...can, lat: 41.1 });
+    await saveMe(db, id, guest, "istanbul", { ...can, lat: 41.1 });
     const view = (await viewMeeting(db, id, guest, rank))!;
     expect(rank).toHaveBeenCalledTimes(2);
     expect(view.people).toHaveLength(2);
@@ -70,8 +77,8 @@ describe("buluşma", () => {
   });
 
   it("aynı anda gelenlerden en çok 5 kişi girer", async () => {
-    const { id } = await createMeeting(db, ayse);
-    const all = await Promise.all(Array.from({ length: 8 }, () => saveMe(db, id, null, can)));
+    const { id } = await createMeeting(db, "istanbul", ayse);
+    const all = await Promise.all(Array.from({ length: 8 }, () => saveMe(db, id, null, "istanbul", can)));
     expect(all.filter((r) => r.status === "ok")).toHaveLength(4);
     expect(all.filter((r) => r.status === "full")).toHaveLength(4);
     expect((await viewMeeting(db, id, null, rank))!.people.map((p) => p.slot)).toEqual([0, 1, 2, 3, 4]);
@@ -103,9 +110,9 @@ describe("buluşma", () => {
     const { id, owner } = await pair();
     await db.query("UPDATE meetings SET expires_at = now() - interval '1 minute' WHERE id = $1", [id]);
     expect(await viewMeeting(db, id, owner, rank)).toBeNull();
-    expect((await saveMe(db, id, null, can)).status).toBe("missing");
+    expect((await saveMe(db, id, null, "istanbul", can)).status).toBe("missing");
     expect(await vote(db, id, owner, null)).toBe(false);
-    await createMeeting(db, ayse);
+    await createMeeting(db, "istanbul", ayse);
     expect((await db.query("SELECT 1 FROM people WHERE meeting_id = $1", [id])).rows).toEqual([]);
   });
 
@@ -116,7 +123,7 @@ describe("buluşma", () => {
     expect(await setKind(db, id, guest, "cafe")).toBe(true);
     expect((await viewMeeting(db, id, null, rank))!.kind).toBe("cafe");
     expect(rank).toHaveBeenCalledTimes(2);
-    expect(rank).toHaveBeenLastCalledWith(expect.any(Array), "cafe");
+    expect(rank).toHaveBeenLastCalledWith("istanbul", expect.any(Array), "cafe");
   });
 
   const inDays = (n: number) => new Date(Math.floor(Date.now() / 60_000) * 60_000 + n * 86_400_000);

@@ -1,12 +1,16 @@
-// Hafta içi akşam toplu taşıma sürelerini hesaplar ve src/data/transit.json dosyasını üretir.
+// Hafta içi akşam toplu taşıma sürelerini ve yollarını hesaplar: src/data/<şehir>/transit.json
+// Kullanım: node scripts/build-transit.mjs istanbul|izmir
 // Önce: node scripts/fetch-transit.mjs
-// Bir yolun ayrıntısı: node scripts/build-transit.mjs --yol 40.9905,29.029 "Taksim|Beyoğlu"
+// Bir yolun ayrıntısı: node scripts/build-transit.mjs istanbul --yol 40.9905,29.029 "Taksim|Beyoğlu"
 //
 // Yöntem: her bölge için "saat T'de orada olmak istersem en geç ne zaman çıkmalıyım?" sorusu, seferler sondan
 // başa taranarak yanıtlanır (tersten bağlantı taraması). T, 19:00-20:00 arasında 5'er dakika gezer; ortanca alınır.
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+// Yol seçilirken her araç PENALTY kadar uzun sayılır: 3 dakika için bir kez daha aktarma yapılmaz. Süreye eklenmez.
+import { readFileSync, writeFileSync } from "node:fs";
 
-const DIR = ".cache/transit";
+const city = process.argv[2];
+const DIR = `.cache/transit/${city}`;
+const PENALTY = 240;
 const ARRIVALS = Array.from({ length: 13 }, (_, i) => 19 * 3600 + i * 300);
 const OPEN = 15 * 3600; // bu saatten önceki seferler hesaba girmez
 const CLOSE = 20 * 3600;
@@ -16,7 +20,7 @@ const CHANGE = 450; // aktarmada en çok yürüyüş
 const CELL = { lat: 0.005, lon: 0.0066 }; // yaklaşık 550 m
 const UNREACHABLE = 255;
 
-const areas = JSON.parse(readFileSync("src/data/areas.json", "utf8"));
+const areas = JSON.parse(readFileSync(`src/data/${city}/areas.json`, "utf8"));
 
 // ---------- yardımcılar
 const rad = Math.PI / 180;
@@ -33,6 +37,17 @@ function decode(file) {
     return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   } catch {
     return new TextDecoder("windows-1254").decode(bytes);
+  }
+}
+// İETT adları iki kez UTF-8'e çevrilmiş: "KADIKÃ–Y" -> "KADIKÖY"
+const LATIN = new Map(Array.from({ length: 256 }, (_, b) => [new TextDecoder("windows-1252").decode(Uint8Array.of(b)), b]));
+function repair(text) {
+  const bytes = [...text].map((c) => LATIN.get(c));
+  if (bytes.includes(undefined)) return text;
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(bytes));
+  } catch {
+    return text;
   }
 }
 function csv(file, sep) {
@@ -64,7 +79,7 @@ function loadBuses() {
     const lat = degree(s.stop_lat), lon = degree(s.stop_lon);
     if (lat > 40.5 && lat < 41.7 && lon > 27.5 && lon < 30.2) index.set(s.stop_id, addStop(lat, lon, s.stop_name, "bus"));
   }
-  const route = new Map(csv("iett/routes.csv", ";").map((r) => [r.route_id, r.route_short_name]));
+  const route = new Map(csv("iett/routes.csv", ";").map((r) => [r.route_id, repair(r.route_short_name)]));
   const weekday = new Map(csv("iett/trips.csv", ";").filter((t) => t.service_id === "0").map((t) => [t.trip_id, route.get(t.route_id)]));
 
   const rows = new Map();
@@ -201,12 +216,47 @@ function loadByHand(report) {
   }
 }
 
-// ---------- yürüyüş: Boğaz ve Haliç yürüyerek geçilmez (Galata ve Unkapanı köprüleri dışında)
+/** Standart GTFS klasörü; İzmir'in otobüs, metro, tramvay ve İZBAN dosyaları. */
+function loadGtfs(dir, mode, label) {
+  const weekday = new Set(csv(`${dir}/calendar.txt`, ",").filter((c) => c.wednesday === "1").map((c) => c.service_id));
+  const route = new Map(csv(`${dir}/routes.txt`, ",").map((r) => [r.route_id, label(r)]));
+  const line = new Map(csv(`${dir}/trips.txt`, ",").filter((t) => weekday.has(t.service_id)).map((t) => [t.trip_id, route.get(t.route_id)]));
+  const index = new Map(csv(`${dir}/stops.txt`, ",").map((s) => [s.stop_id, addStop(Number(s.stop_lat), Number(s.stop_lon), s.stop_name, mode)]));
+  const rows = new Map();
+  for (const r of csv(`${dir}/stop_times.txt`, ",")) {
+    if (!line.has(r.trip_id) || !index.has(r.stop_id)) continue;
+    if (!rows.has(r.trip_id)) rows.set(r.trip_id, []);
+    rows.get(r.trip_id).push([Number(r.stop_sequence), index.get(r.stop_id), secs(r.arrival_time)]);
+  }
+  let used = 0;
+  for (const [id, list] of rows) {
+    list.sort((a, b) => a[0] - b[0]);
+    if (list.length < 2 || list.some((r, i) => i && r[2] < list[i - 1][2])) continue;
+    addTrip(line.get(id), list.map((r) => r[1]), list.map((r) => r[2]));
+    used++;
+  }
+  return `${dir}: ${index.size} durak, hafta içi ${used} sefer`;
+}
+
+function loadIzmirFerries() {
+  const { piers, sailings } = JSON.parse(readFileSync(`${DIR}/ferries.json`, "utf8"));
+  const node = new Map(piers.map((p) => [p.id, addStop(p.lat, p.lon, p.name, "ferry")]));
+  let used = 0;
+  for (const [a, b, from, to] of sailings) {
+    if (secs(to) <= secs(from)) continue;
+    addTrip("Vapur", [node.get(a), node.get(b)], [secs(from), secs(to)]);
+    used++;
+  }
+  return `vapur: ${piers.length} iskele, ${used} sefer`;
+}
+
+// ---------- yürüyüş: Boğaz, Haliç (Galata ve Unkapanı köprüleri dışında) ve İzmir Körfezi yürüyerek geçilmez
 const WATER = [
   [[40.9, 28.985], [41.0, 28.995], [41.018, 28.993], [41.026, 29.003], [41.036, 29.012], [41.043, 29.026], [41.052, 29.038], [41.063, 29.046], [41.076, 29.05], [41.085, 29.058], [41.097, 29.062], [41.108, 29.068], [41.122, 29.078], [41.136, 29.068], [41.15, 29.06], [41.165, 29.068], [41.18, 29.085], [41.2, 29.11], [41.24, 29.14]],
   [[41.018, 28.993], [41.0192, 28.977]],
   [[41.0215, 28.97], [41.0235, 28.9665]],
   [[41.026, 28.962], [41.032, 28.955], [41.037, 28.947], [41.044, 28.943], [41.052, 28.943], [41.057, 28.947]],
+  [[38.41, 26.9], [38.418, 27.0], [38.425, 27.09], [38.442, 27.125], [38.4525, 27.155]],
 ];
 const side = (a, b, c) => (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]);
 const barriers = WATER.flatMap((l) => l.slice(1).map((p, i) => [l[i], p]));
@@ -233,10 +283,18 @@ function around(p, limit) {
 
 // ---------- arama
 const report = [];
-console.log(loadBuses());
-loadMetro(report);
-console.log(loadRailFile());
-loadByHand(report);
+if (city === "istanbul") {
+  console.log(loadBuses());
+  loadMetro(report);
+  console.log(loadRailFile());
+  loadByHand(report);
+} else if (city === "izmir") {
+  console.log(loadGtfs("bus", "bus", (r) => r.route_short_name));
+  console.log(loadGtfs("metro", "metro", () => "Metro"));
+  console.log(loadGtfs("tram", "tram", (r) => (r.route_id.startsWith("KONAK") ? "Konak tramvayı" : "Karşıyaka tramvayı")));
+  console.log(loadGtfs("izban", "train", () => "İZBAN"));
+  console.log(loadIzmirFerries());
+} else throw new Error("Şehir gerekli: istanbul ya da izmir");
 console.log(report.map((r) => `  ${r}`).join("\n"));
 
 boxes = Map.groupBy(stops.keys(), (s) => boxOf(stops[s]).join());
@@ -256,34 +314,74 @@ legs.forEach(([dep, k, i], n) => {
 const board = Int32Array.from(stops, (s) => s.board), leave = Int32Array.from(stops, (s) => s.leave);
 console.log(`${stops.length} durak, ${trips.length} sefer, ${N} durak arası`);
 
-/** Her durak için: hedefte T'de olmak üzere sokaktan en geç ayrılma anı. steps verilirse yolu da yazar. */
-function latest(target, T, steps) {
-  const at = new Int32Array(stops.length);
-  const riding = new Int32Array(trips.length).fill(-1);
-  for (const [s, w] of around(target, ACCESS)) {
-    at[s] = T - w;
-    if (steps) steps[s] = { walk: w };
-  }
+// Yol düğümü: hangi durak arasında binildi, hangisinde inildi, sonra ne geldi. 0: yalnızca yürüyüş.
+let rideOn = new Int32Array(1 << 20), rideOff = new Int32Array(1 << 20), rideNext = new Int32Array(1 << 20);
+let rides = 1;
+function ride(on, off, next) {
+  if (rides === rideOn.length) [rideOn, rideOff, rideNext] = [rideOn, rideOff, rideNext].map((old) => { const big = new Int32Array(old.length * 2); big.set(old); return big; });
+  rideOn[rides] = on;
+  rideOff[rides] = off;
+  rideNext[rides] = next;
+  return rides++;
+}
+
+/** Her durak için, hedefte T'de olmak üzere: sokaktan ayrılma anı, yolun ceza toplamı ve yol düğümü. */
+function latest(target, T) {
+  const at = new Int32Array(stops.length), fee = new Int32Array(stops.length), path = new Int32Array(stops.length);
+  const riding = new Int32Array(trips.length).fill(-1), tripFee = new Int32Array(trips.length), tripPath = new Int32Array(trips.length);
+  for (const [s, w] of around(target, ACCESS)) at[s] = T - w;
   for (let n = 0; n < N; n++) {
     const k = legTrip[n], to = legTo[n];
-    if (riding[k] < 0) {
-      if (legArr[n] + leave[to] > at[to]) continue;
+    if (at[to] && legArr[n] + leave[to] <= at[to] && (riding[k] < 0 || fee[to] < tripFee[k])) {
       riding[k] = n;
+      tripFee[k] = fee[to];
+      tripPath[k] = path[to];
     }
-    const from = legFrom[n], t = legDep[n] - board[from];
-    if (t <= at[from]) continue;
+    if (riding[k] < 0) continue;
+    const from = legFrom[n], t = legDep[n] - board[from], cost = tripFee[k] + PENALTY;
+    if (at[from] && t - cost <= at[from] - fee[from]) continue;
+    const step = ride(n, riding[k], tripPath[k]);
     at[from] = t;
-    if (steps) steps[from] = { leg: n, off: riding[k] };
+    fee[from] = cost;
+    path[from] = step;
     for (const [o, w] of change[from]) {
-      if (t - w > at[o]) {
-        at[o] = t - w;
-        if (steps) steps[o] = { walk: w, next: from };
-      }
+      if (at[o] && t - w - cost <= at[o] - fee[o]) continue;
+      at[o] = t - w;
+      fee[o] = cost;
+      path[o] = step;
     }
   }
-  return at;
+  return { at, fee, path };
 }
-const median = (list) => list.sort((a, b) => a - b)[Math.floor(list.length / 2)];
+
+/** Karenin en iyi başlangıcı: [süre sn, yol, durağa yürüyüş]. Yakınsa doğrudan yürünür. */
+function start(near, direct, run, T) {
+  let best = direct === null ? null : { took: direct, cost: direct, path: 0, walk: direct };
+  for (const [s, w] of near) {
+    if (!run.at[s]) continue;
+    const took = T - run.at[s] + w, cost = took + run.fee[s];
+    if (!best || cost < best.cost) best = { took, cost, path: run.path[s], walk: w };
+  }
+  return best;
+}
+const byFoot = (p, area) => (metres(p, area) < 3000 && dry(p, area) ? metres(p, area) / WALK : null);
+const middle = (list) => list.toSorted((a, b) => (a?.took ?? Infinity) - (b?.took ?? Infinity))[Math.floor(list.length / 2)];
+
+// ---------- ekranda görünen adlar
+const title = (s) => s.toLocaleLowerCase("tr").replace(/(^|[\s\-/(.])(\p{L})/gu, (_, gap, c) => gap + c.toLocaleUpperCase("tr"));
+const KIND = { F: "füniküler", TF: "teleferik" };
+function lineName(name) {
+  if (name.startsWith("Vapur")) return "Vapur";
+  if (city === "istanbul" && /^34(A|AS|BZ|C|G|T|U|Z)?$/.test(name)) return "Metrobüs";
+  const cable = name.match(/^(TF|F)\d$/);
+  return cable ? `${name} ${KIND[cable[1]]}` : name;
+}
+function stopName(stop) {
+  const pier = stop.board === MODES.ferry[0];
+  let name = stop.name.replace(/\s*\((M|T|F|U|Sirkeci)[^)]*\)?\)$/, "").replace(/\s+/g, " ").trim();
+  if (pier) name = name.replace(/\s*(ŞH\.?|Dentur|Turyol|İDO)\s*$/, "").replace(/^(Eminönü|Kadıköy|Beşiktaş)-.*/, "$1").replace(/^Yeni /, "");
+  return name === name.toLocaleUpperCase("tr") ? title(name) : name;
+}
 
 const wanted = process.argv.indexOf("--yol");
 if (wanted > 0) {
@@ -291,28 +389,16 @@ if (wanted > 0) {
   for (let i = 0; i + 1 < args.length; i += 2) {
     const [lat, lon] = args[i].split(",").map(Number);
     const area = areas.find((a) => `${a.name}|${a.district}` === args[i + 1]);
-    const runs = ARRIVALS.map((T) => {
-      const steps = [];
-      const at = latest(area, T, steps);
-      const best = around({ lat, lon }, ACCESS).map(([s, w]) => [at[s] ? at[s] - w : 0, s, w]).sort((a, b) => b[0] - a[0])[0];
-      return { T, took: best?.[0] ? T - best[0] : Infinity, best, steps };
-    }).sort((a, b) => a.took - b.took);
-    const { T, took, best, steps } = runs[6];
-    const text = [];
-    if (best?.[0]) {
-      text.push(`yürü ${Math.round(best[2] / 60)}`);
-      for (let s = best[1], step; (step = steps[s]); ) {
-        if (step.leg === undefined) {
-          text.push(`yürü ${Math.round(step.walk / 60)}`);
-          if (step.next === undefined) break;
-          s = step.next;
-        } else {
-          text.push(`${trips[legTrip[step.leg]].name} ${clock(legDep[step.leg])} ${stops[s].name} > ${clock(legArr[step.off])} ${stops[legTo[step.off]].name}`);
-          s = legTo[step.off];
-        }
-      }
+    const near = around({ lat, lon }, ACCESS);
+    const all = ARRIVALS.map((T) => start(near, byFoot({ lat, lon }, area), latest(area, T), T));
+    const best = middle(all);
+    console.log(`\n${args[i]} > ${args[i + 1]}: ${best ? Math.round(best.took / 60) : "-"} dk (${all.map((x) => (x ? Math.round(x.took / 60) : "-")).join(" ")})`);
+    if (!best) continue;
+    console.log(`   yürü ${Math.round(best.walk / 60)} dk`);
+    for (let r = best.path; r; r = rideNext[r]) {
+      const [on, off] = [rideOn[r], rideOff[r]];
+      console.log(`   ${lineName(trips[legTrip[on]].name)} ${clock(legDep[on])} ${stopName(stops[legFrom[on]])} > ${clock(legArr[off])} ${stopName(stops[legTo[off]])}`);
     }
-    console.log(`\n${args[i]} > ${args[i + 1]}: ${Math.round(took / 60)} dk (en iyi ${Math.round(runs[0].took / 60)}, en kötü ${Math.round(runs[12].took / 60)}; varış ${clock(T)})\n   ${text.join("\n   ")}`);
   }
   process.exit();
 }
@@ -326,26 +412,54 @@ for (const s of stops) {
 const grid = [...cells].map((c) => {
   const [y, x] = c.split(",").map(Number);
   const centre = { lat: (y + 0.5) * CELL.lat, lon: (x + 0.5) * CELL.lon };
-  return { y, x, centre, near: around(centre, ACCESS) };
+  return { y, x, centre, near: around(centre, ACCESS), minutes: [], routes: [] };
 }).filter((c) => c.near.length).sort((a, b) => a.y - b.y || a.x - b.x);
 
-const minutes = new Uint8Array(grid.length * areas.length).fill(UNREACHABLE);
-areas.forEach((area, a) => {
+const numbered = () => {
+  const ids = new Map();
+  return { ids, of: (key) => ids.get(key) ?? (ids.set(key, ids.size), ids.size - 1) };
+};
+const lineIds = numbered(), stopIds = numbered(), routeIds = numbered();
+routeIds.of("");
+const firstLine = [];
+/** Yol düğümünü ortak listeye yazar; aynı hatta devam eden aktarmalar tek satır olur. */
+function publish(r, seen) {
+  if (!r) return 0;
+  if (seen.has(r)) return seen.get(r);
+  const next = publish(rideNext[r], seen);
+  const line = lineIds.of(lineName(trips[legTrip[rideOn[r]]].name));
+  const id = next && firstLine[next] === line ? next : routeIds.of(`${line},${stopIds.of(stopName(stops[legTo[rideOff[r]]]))},${next}`);
+  firstLine[id] = line;
+  seen.set(r, id);
+  return id;
+}
+areas.forEach((area) => {
+  rides = 1;
   const runs = ARRIVALS.map((T) => latest(area, T));
-  grid.forEach((cell, c) => {
-    const took = median(ARRIVALS.map((T, r) => T - cell.near.reduce((best, [s, w]) => (runs[r][s] ? Math.max(best, runs[r][s] - w) : best), 0)));
-    const direct = metres(cell.centre, area);
-    const best = direct < 3000 && dry(cell.centre, area) ? Math.min(took, direct / WALK) : took; // yakınsa yürü
-    if (best < UNREACHABLE * 60) minutes[c * areas.length + a] = Math.max(1, Math.round(best / 60));
-  });
+  const seen = new Map();
+  for (const cell of grid) {
+    const direct = byFoot(cell.centre, area);
+    const best = middle(ARRIVALS.map((T, r) => start(cell.near, direct, runs[r], T)));
+    const ok = best && best.took < UNREACHABLE * 60 - 30;
+    cell.minutes.push(ok ? Math.max(1, Math.round(best.took / 60)) : UNREACHABLE);
+    cell.routes.push(ok ? publish(best.path, seen) : 0);
+  }
 });
-const metroDay = existsSync(`${DIR}/metro.json`) ? JSON.parse(readFileSync(`${DIR}/metro.json`, "utf8")).date : null;
-writeFileSync("src/data/transit.json", JSON.stringify({
-  day: metroDay,
+const kept = grid.filter((c) => c.minutes.some((m) => m !== UNREACHABLE));
+const nodes = [...routeIds.ids.keys()].slice(1).flatMap((key) => key.split(",").map(Number));
+if (nodes.length / 3 >= 1 << 24) throw new Error("Yol sayısı 3 bayta sığmıyor");
+const routes = Buffer.alloc(kept.length * areas.length * 3);
+kept.flatMap((c) => c.routes).forEach((id, i) => routes.writeUIntLE(id, i * 3, 3));
+const file = `src/data/${city}/transit.json`;
+writeFileSync(file, JSON.stringify({
   cell: CELL,
   areas: areas.map((a) => `${a.name}|${a.district}`),
-  cells: grid.map((c) => [c.y, c.x]).flat(),
-  minutes: Buffer.from(minutes).toString("base64"),
+  cells: kept.flatMap((c) => [c.y, c.x]),
+  minutes: Buffer.from(kept.flatMap((c) => c.minutes)).toString("base64"),
+  lines: [...lineIds.ids.keys()],
+  stops: [...stopIds.ids.keys()],
+  nodes: Buffer.from(Uint32Array.from(nodes).buffer).toString("base64"),
+  routes: routes.toString("base64"),
 }) + "\n");
-const reached = minutes.filter((m) => m !== UNREACHABLE).length;
-console.log(`src/data/transit.json: ${grid.length} kare × ${areas.length} bölge, ulaşılan %${((100 * reached) / minutes.length).toFixed(1)}`);
+const reached = kept.flatMap((c) => c.minutes).filter((m) => m !== UNREACHABLE).length;
+console.log(`${file}: ${kept.length} kare × ${areas.length} bölge, ulaşılan %${((100 * reached) / kept.length / areas.length).toFixed(1)}, ${nodes.length / 3} yol parçası, ${lineIds.ids.size} hat, ${stopIds.ids.size} durak adı`);

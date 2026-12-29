@@ -1,11 +1,13 @@
 "use client";
 
-import { useId, useState } from "react";
-import places from "@/data/places.json";
+import { useEffect, useId, useState } from "react";
+import type { City } from "@/lib/cities";
 import { searchPlaces } from "@/lib/search";
 import type { Place } from "@/lib/types";
+import { loadPlaces } from "./place";
 
 type Props = {
+  city: City;
   question: string;
   label: string | null;
   onPick: (place: Place) => void;
@@ -13,12 +15,19 @@ type Props = {
   onUseMap: () => void;
 };
 
-export function PlaceSearch({ question, label, onPick, onLocate, onUseMap }: Props) {
+export function PlaceSearch({ city, question, label, onPick, onLocate, onUseMap }: Props) {
   const id = useId();
   const [query, setQuery] = useState<string | null>(null); // null: yazılmıyor, seçili yer görünür
   const [active, setActive] = useState(0);
+  const [loaded, setLoaded] = useState<{ city: City; places: Place[] } | null>(null);
+  useEffect(() => {
+    let current = true;
+    loadPlaces(city).then((places) => current && setLoaded({ city, places }), () => {});
+    return () => void (current = false);
+  }, [city]);
+  const places = loaded?.city === city ? loaded.places : null;
   const open = query !== null;
-  const matches = open ? searchPlaces(query, places) : [];
+  const matches = open && places ? searchPlaces(query, places) : [];
   const options = open
     ? [
         ...matches.map((p) => ({ key: `${p.name}|${p.district}`, title: p.name, note: p.district, run: () => onPick(p) })),
@@ -87,7 +96,7 @@ export function PlaceSearch({ question, label, onPick, onLocate, onUseMap }: Pro
               {o.title} {o.note && <span>{o.note}</span>}
             </li>
           ))}
-          {!options.length && <li className="none">Bulunamadı. Yakındaki bir semti dene.</li>}
+          {!options.length && <li className="none">{places ? "Bulunamadı. Yakındaki bir semti dene." : "Semtler yükleniyor…"}</li>}
         </ul>
       )}
     </div>

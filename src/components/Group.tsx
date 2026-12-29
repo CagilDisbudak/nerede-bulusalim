@@ -3,13 +3,15 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { CITIES } from "@/lib/cities";
 import { decide } from "@/lib/decision";
 import type { Meeting, Mode, Point } from "@/lib/types";
+import { useCity } from "./city";
 import { Decided } from "./Decided";
 import { NoArea, Sources } from "./Notes";
 import { COLORS, type Person } from "./people";
-import { fromPoint, fromSearch, locateMe, OUTSIDE, type Spot } from "./place";
-import { KindPicker, MODE_LABELS, ModePicker } from "./Pickers";
+import { fromPoint, fromSearch, locateMe, outside, type Spot } from "./place";
+import { CityPicker, KindPicker, MODE_LABELS, ModePicker } from "./Pickers";
 import { PlaceSearch } from "./PlaceSearch";
 import { Results } from "./Results";
 import { Stage } from "./Stage";
@@ -64,7 +66,8 @@ export function Group({ id }: { id: string | null }) {
   const [gone, setGone] = useState(false);
   const [offline, setOffline] = useState("");
   const [name, setName] = useState<string | null>(null); // null: sunucudaki ad gösterilir
-  const [spot, setSpot] = useState<Spot | null>(null);
+  const [picked, setSpot] = useState<Spot | null>(null);
+  const [draftCity, setCity] = useCity();
   const [mode, setMode] = useState<Mode | null>(null); // null: sunucudaki seçim gösterilir
   const [picking, setPicking] = useState(false);
   const [selected, setSelected] = useState(0);
@@ -103,11 +106,13 @@ export function Group({ id }: { id: string | null }) {
     };
   }, [id, gone, key, refresh]);
 
+  const city = meeting?.city ?? draftCity;
+  const spot = picked?.city === city ? picked : null;
   const people = meeting?.people ?? NOBODY;
   const me = people.find((p) => p.slot === meeting?.me?.slot);
   const areas = meeting?.areas ?? [];
   const shownName = name ?? me?.name ?? "";
-  const shownMode = mode ?? me?.mode ?? "car";
+  const shownMode = CITIES[city].transit ? (mode ?? me?.mode ?? "car") : "car";
   const decision = meeting && decide(meeting);
   const full = !me && people.length >= COLORS.length;
 
@@ -148,11 +153,13 @@ export function Group({ id }: { id: string | null }) {
     });
 
   const choose = (next: Spot | null) => {
-    if (!next) return setNote(OUTSIDE);
+    if (!next) return setNote(outside(city));
     setNote("");
     setSpot(next);
     if (me) void save(shownName.trim() || me.name, next);
   };
+
+  const chooseAt = (p: Point) => fromPoint(city, p).catch(() => null).then(choose);
 
   const remove = (slot: number, question: string) => {
     if (!window.confirm(question)) return;
@@ -183,7 +190,7 @@ export function Group({ id }: { id: string | null }) {
     name: p.name,
     color: COLORS[p.slot],
     mode: p === me ? shownMode : p.mode,
-    place: p === me && spot ? spot : { lat: p.lat, lon: p.lon, label: p.label },
+    place: p === me && spot ? spot : { city, lat: p.lat, lon: p.lon, label: p.label },
   }));
   const DRAFT = -1;
   if (!me && spot) pins.push({ id: DRAFT, name: shownName || "Sen", color: "#2a1b36", mode: shownMode, place: spot });
@@ -204,16 +211,17 @@ export function Group({ id }: { id: string | null }) {
         }}
       />
       <PlaceSearch
+        city={city}
         question="Nereden geliyorsun?"
         label={spot?.label ?? me?.label ?? null}
-        onPick={(p) => choose(fromSearch(p))}
-        onLocate={() => locateMe().then((p) => choose(fromPoint(p)), (e: Error) => setNote(e.message))}
+        onPick={(p) => choose(fromSearch(city, p))}
+        onLocate={() => locateMe().then(chooseAt, (e: Error) => setNote(e.message))}
         onUseMap={() => {
           setPicking(true);
           window.scrollTo({ top: 0 });
         }}
       />
-      {(me || spot) && (
+      {(me || spot) && CITIES[city].transit && (
         <ModePicker
           question="Nasıl geliyorsun?"
           value={shownMode}
@@ -241,6 +249,7 @@ export function Group({ id }: { id: string | null }) {
   return (
     <main>
       <Stage
+        city={city}
         people={pins}
         areas={areas}
         selected={selected}
@@ -248,11 +257,11 @@ export function Group({ id }: { id: string | null }) {
         pickingFor={picking ? "Nereden geliyorsun?" : null}
         onCancel={() => setPicking(false)}
         onSelect={setSelected}
-        onMove={(_, p) => choose(fromPoint(p))}
+        onMove={(_, p) => void chooseAt(p)}
         onPoint={(p) => {
           if (!picking) return;
           setPicking(false);
-          choose(fromPoint(p));
+          void chooseAt(p);
         }}
       />
       <section className="panel" aria-label="Grup buluşması">
@@ -283,6 +292,18 @@ export function Group({ id }: { id: string | null }) {
 
         {id && !meeting && !offline && <p className="status">Buluşma açılıyor…</p>}
 
+        {!id && (
+          <CityPicker
+            value={city}
+            disabled={busy}
+            onChange={(next) => {
+              setCity(next);
+              setPicking(false);
+              setNote("");
+            }}
+          />
+        )}
+        {id && meeting && !me && <p className="invite">Bu buluşmanın şehri {CITIES[city].name}.</p>}
         <ul className="people">
           {people.map((p) => (
             <li key={p.slot}>
@@ -369,7 +390,7 @@ export function Group({ id }: { id: string | null }) {
           {meeting && people.length === 1 && me && <p className="status">Öneriler, bir kişi daha katılınca çıkacak.</p>}
           {meeting?.failed && <p className="note">Yol süreleri şu an alınamıyor. Birkaç saniyede bir yeniden deneniyor.</p>}
           {people.length > 1 && !meeting?.failed && !areas.length && (
-            <NoArea />
+            <NoArea city={city} kind={meeting!.kind} />
           )}
           {areas.length > 0 && (
             <>
@@ -386,7 +407,7 @@ export function Group({ id }: { id: string | null }) {
                   cast: (area) => void act(() => call(`/${id}/vote`, "PUT", key, { area })),
                 }}
               />
-              <Sources modes={people.map((p) => p.mode)} />
+              <Sources city={city} modes={people.map((p) => p.mode)} />
             </>
           )}
         </div>

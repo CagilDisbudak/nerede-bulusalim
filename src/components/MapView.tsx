@@ -3,11 +3,12 @@
 import "maplibre-gl/dist/maplibre-gl.css";
 import { type GeoJSONSource, LngLatBounds, Map as MapLibre, Marker, NavigationControl, setWorkerUrl } from "maplibre-gl";
 import { useEffect, useRef } from "react";
-import { BOUNDS } from "@/lib/geo";
+import { CITIES, type City } from "@/lib/cities";
 import type { Point, RankedArea } from "@/lib/types";
 import { nameOf, type Person } from "./people";
 
 type Props = {
+  city: City;
   people: Person[];
   areas: RankedArea[];
   selected: number;
@@ -22,7 +23,7 @@ type Props = {
 const STYLE = "https://tiles.openfreemap.org/styles/positron";
 
 export default function MapView(props: Props) {
-  const { people, areas, selected, picking, movable } = props;
+  const { city, people, areas, selected, picking, movable } = props;
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibre | null>(null);
   const markers = useRef<Marker[]>([]);
@@ -36,9 +37,6 @@ export default function MapView(props: Props) {
     const m = new MapLibre({
       container: box.current!,
       style: STYLE,
-      center: [29.0, 41.04],
-      zoom: 9.6,
-      maxBounds: [[BOUNDS.west - 0.7, BOUNDS.south - 0.5], [BOUNDS.east + 0.7, BOUNDS.north + 0.4]],
       attributionControl: { compact: true },
       dragRotate: false,
     });
@@ -65,6 +63,14 @@ export default function MapView(props: Props) {
       m.remove();
     };
   }, []);
+
+  // Şehir değişince harita oraya geçer; sığdırma etkisi bundan sonra çalışır.
+  useEffect(() => {
+    const { center, zoom, box: b } = CITIES[city];
+    map.current?.setMaxBounds(null);
+    map.current?.jumpTo({ center, zoom });
+    map.current?.setMaxBounds([[b.west - 0.7, b.south - 0.5], [b.east + 0.7, b.north + 0.4]]);
+  }, [city]);
 
   // İşaretler: kişiler sürüklenebilir, bölgeler tıklanabilir.
   useEffect(() => {
@@ -117,7 +123,7 @@ export default function MapView(props: Props) {
     map.current.fitBounds(bounds, { padding: 64, maxZoom: 12.5, duration: calm ? 0 : 700 });
   }, [frameKey]);
 
-  return <div ref={box} className={`map${picking ? " picking" : ""}`} role="region" aria-label="İstanbul haritası" />;
+  return <div ref={box} className={`map${picking ? " picking" : ""}`} role="region" aria-label={`${CITIES[city].name} haritası`} />;
 }
 
 function drawLinks(m: MapLibre, { people, areas, selected }: Props) {

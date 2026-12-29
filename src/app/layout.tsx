@@ -11,7 +11,7 @@ const host = process.env.VERCEL_PROJECT_PRODUCTION_URL;
 export const metadata: Metadata = {
   metadataBase: new URL(host ? `https://${host}` : "http://localhost:3000"),
   title: "Nerede buluşalım?",
-  description: "Arkadaşlarının geldiği yerleri ekle, İstanbul'da yolu en adil paylaştıran semti bul.",
+  description: "Arkadaşlarının geldiği yerleri ekle, İstanbul, Ankara ya da İzmir'de yolu en adil paylaştıran semti bul.",
 };
 
 export const viewport: Viewport = { themeColor: "#9c2a78" };
