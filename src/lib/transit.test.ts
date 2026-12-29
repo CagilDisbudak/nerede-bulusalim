@@ -1,6 +1,8 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import istanbul from "@/data/istanbul/transit.json";
+import istanbulWeekend from "@/data/istanbul/transit-weekend.json";
 import izmir from "@/data/izmir/transit.json";
+import izmirWeekend from "@/data/izmir/transit-weekend.json";
 import type { City } from "./cities";
 import { AREAS, PLACES } from "./data";
 import { areaKey } from "./rank";
@@ -9,9 +11,12 @@ import type { Area, Point } from "./types";
 
 type Table = Awaited<ReturnType<typeof transitOf>>;
 const tables = {} as Record<"istanbul" | "izmir", Table>;
+const weekend = {} as typeof tables;
 beforeAll(async () => {
   tables.istanbul = await transitOf("istanbul");
   tables.izmir = await transitOf("izmir");
+  weekend.istanbul = await transitOf("istanbul", "weekend");
+  weekend.izmir = await transitOf("izmir", "weekend");
 });
 
 const from = (city: City, name: string, district = name) => PLACES[city].find((p) => p.name === name && p.district === district)!;
@@ -22,7 +27,7 @@ const lines = (city: "istanbul" | "izmir", a: Point, b: Area) => tables[city].ri
 describe("toplu taşıma tablosu", () => {
   it("semt verisiyle aynı bölgeleri içerir", () => {
     // Kırılırsa: npm run data sonrasında npm run transit da çalıştırılmalı.
-    for (const [city, data] of [["istanbul", istanbul], ["izmir", izmir]] as const) {
+    for (const [city, data] of [["istanbul", istanbul], ["istanbul", istanbulWeekend], ["izmir", izmir], ["izmir", izmirWeekend]] as const) {
       const size = (data.cells.length / 2) * data.areas.length;
       expect(data.areas).toEqual(AREAS[city].map(areaKey));
       expect(Buffer.from(data.minutes, "base64").length).toBe(size);
@@ -42,6 +47,9 @@ describe("toplu taşıma tablosu", () => {
     for (const [city, low, a, b, high] of ranges) {
       expect(minutes(city, a, b), b.name).toBeGreaterThan(low);
       expect(minutes(city, a, b), b.name).toBeLessThan(high);
+      const saturday = weekend[city].seconds(a, b)! / 60;
+      expect(saturday, `${b.name}, hafta sonu`).toBeGreaterThan(low * 0.8);
+      expect(saturday, `${b.name}, hafta sonu`).toBeLessThan(high * 1.2);
     }
   });
   it("yakın yere yürünür, Boğaz ve Körfez yürüyerek geçilmez", () => {
@@ -56,11 +64,15 @@ describe("toplu taşıma tablosu", () => {
     expect(tables.istanbul.rides(from("istanbul", "Yenikapı", "Fatih") ?? { lat: 41.005, lon: 28.951 }, to("istanbul", "Taksim", "Beyoğlu"))).toEqual([{ line: "M2", to: "Taksim" }]);
     expect(lines("izmir", from("izmir", "Aliağa"), to("izmir", "Alsancak", "Konak"))).toEqual(["İZBAN"]);
   });
+  it("hafta sonu ayrı bir tablodur", () => {
+    const differ = AREAS.izmir.filter((a) => weekend.izmir.seconds(from("izmir", "Bornova"), a) !== tables.izmir.seconds(from("izmir", "Bornova"), a));
+    expect(differ.length).toBeGreaterThan(10);
+  });
   it("her yol biter, art arda aynı hat çıkmaz ve okunur adlar taşır", () => {
     for (const city of ["istanbul", "izmir"] as const)
       for (const place of PLACES[city].filter((_, i) => i % 9 === 0))
-        for (const area of AREAS[city]) {
-          const rides = tables[city].rides(place, area);
+        for (const [area, table] of AREAS[city].flatMap((a) => [[a, tables[city]], [a, weekend[city]]] as const)) {
+          const rides = table.rides(place, area);
           expect(rides.length).toBeLessThan(9);
           rides.forEach((r, i) => {
             if (!r.line || !r.to || r.line === rides[i - 1]?.line) throw new Error(`${place.name} > ${area.name}: ${JSON.stringify(rides)}`);

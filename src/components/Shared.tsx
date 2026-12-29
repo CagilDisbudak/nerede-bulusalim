@@ -31,7 +31,7 @@ export function Shared() {
   useEffect(() => {
     if (!shared || hash === null) return;
     const stop = new AbortController();
-    askAreas(shared.people, shared.kind, stop.signal, shared.area).then((next) => {
+    askAreas(shared.people, shared.kind, shared.day, stop.signal, shared.area).then((next) => {
       if (!stop.signal.aborted) setFound({ ...next, key });
     });
     loadPlaces(shared.city).then((places) => {
@@ -95,7 +95,7 @@ export function Shared() {
               <div className="actions">
                 <Link href="/">Başka bir yer bul</Link>
               </div>
-              <Sources city={shared.city} modes={list.map((p) => p.mode)} />
+              <Sources city={shared.city} modes={list.map((p) => p.mode)} day={shared.day} />
             </>
           )}
         </div>

@@ -1,6 +1,6 @@
 import type { City } from "./cities";
 import { areaKey } from "./rank";
-import type { Place, Point, Ride } from "./types";
+import type { Day, Place, Point, Ride } from "./types";
 
 // Tablolar scripts/build-transit.mjs ile önceden hesaplanır: şehir karelere bölünür, her kare için bölge başına
 // 1 bayt dakika ve 3 bayt yol numarası tutulur. Yol, ortak bir listede [hat, inilecek durak, sonraki] zinciridir.
@@ -15,9 +15,9 @@ type Data = {
   routes: string;
 };
 const UNREACHABLE = 255;
-const SOURCES: Partial<Record<City, () => Promise<{ default: Data }>>> = {
-  istanbul: () => import("@/data/istanbul/transit.json"),
-  izmir: () => import("@/data/izmir/transit.json"),
+const SOURCES: Partial<Record<City, Record<Day, () => Promise<{ default: Data }>>>> = {
+  istanbul: { weekday: () => import("@/data/istanbul/transit.json"), weekend: () => import("@/data/istanbul/transit-weekend.json") },
+  izmir: { weekday: () => import("@/data/izmir/transit.json"), weekend: () => import("@/data/izmir/transit-weekend.json") },
 };
 
 function open(data: Data) {
@@ -47,7 +47,7 @@ function open(data: Data) {
   }
 
   return {
-    /** Hafta içi akşam süre (saniye; bekleme ve yürüme dahil). Yol yoksa null. */
+    /** Tablonun gününde süre (saniye; bekleme ve yürüme dahil). Yol yoksa null. */
     seconds(p: Point, area: Place): number | null {
       // Karelerin ağırlıklı ortalaması: karenin kenarında duran biri için süre birden sıçramaz.
       const near = corners(p, area);
@@ -66,15 +66,16 @@ function open(data: Data) {
 }
 
 type Transit = ReturnType<typeof open>;
-const opened = new Map<City, Promise<Transit>>();
+const opened = new Map<string, Promise<Transit>>();
 
-/** Şehrin tablosu ilk istekte açılır. */
-export function transitOf(city: City): Promise<Transit> {
-  const known = opened.get(city);
+/** Şehrin o güne ait tablosu ilk istekte açılır. */
+export function transitOf(city: City, day: Day = "weekday"): Promise<Transit> {
+  const id = `${city} ${day}`;
+  const known = opened.get(id);
   if (known) return known;
-  const source = SOURCES[city];
+  const source = SOURCES[city]?.[day];
   if (!source) return Promise.reject(new Error(`${city} için toplu taşıma tablosu yok`));
   const fresh = source().then((m) => open(m.default));
-  opened.set(city, fresh);
+  opened.set(id, fresh);
   return fresh;
 }

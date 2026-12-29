@@ -33,7 +33,7 @@ describe("yol çizgisi", () => {
   });
   it("bilinmeyen hedefi, şehir dışını ve farklı şehirleri servise sormaz", async () => {
     const bad = [{ area: "Yok|Yok", people: [kadikoy] }, { area: first, people: [] }, { area: first, people: [kadikoy, kizilay] },
-      { area: first, people: [{ lat: 48.85, lon: 2.35 }] }, { area: first, people: Array(6).fill(kadikoy) }, null];
+      { area: first, people: [{ lat: 48.85, lon: 2.35 }] }, { area: first, people: Array(9).fill(kadikoy) }, null];
     for (const body of bad) expect((await post(body)).status, JSON.stringify(body)).toBe(400);
     expect(ask).not.toHaveBeenCalled();
   });

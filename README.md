@@ -5,7 +5,7 @@
 ![İstanbul'da üç kişi için öneriler: Karaköy, Haseki Sultan ve Zincirlikuyu](docs/masaustu.png)
 
 > **In English:** Finds the fairest place to meet in İstanbul, Ankara or İzmir. It compares real travel times by car or
-> public transport for 2-5 people, instead of picking the midpoint on the map. Works alone or with a group link, no
+> public transport for 2-8 people, instead of picking the midpoint on the map. Works alone or with a group link, no
 > sign-up. Built with Next.js, React, TypeScript, MapLibre and Postgres. Public transport times are precomputed from
 > open timetable data with a small routing script in this repo.
 
@@ -18,6 +18,9 @@ Arkadaşlarının geldiği yerleri ekle, İstanbul, Ankara ya da İzmir'de **yol
   sonra zamanı ve semti birlikte seçin. Üyelik yok.
 - **Araçla ya da toplu taşımayla:** herkes kendi ulaşımını seçer, karışık olabilir. Toplu taşımada
   süreyle birlikte binilecek hatlar da görünür ("**Marmaray** ile Yenikapı, **M2** ile Taksim"). Ankara'da yalnızca araç var.
+- **Hafta içi ya da hafta sonu:** toplu taşıma süreleri hafta içi akşamına ya da hafta sonuna göre gösterilir. Grupta
+  önerilen zaman hafta sonuna denk geliyorsa sayfa geçişi kendisi önerir.
+- **Durak arama:** semt ve mahallelerin yanında metro istasyonu, iskele ve otobüs durağı da aranır (Ankara'da yalnızca semtler).
 - **Haritada yol:** araçla gelenin geçeceği yol çizilir. Toplu taşımayla gelen noktalı düz çizgiyle bağlanır.
 - **Karar:** çoğunluk aynı semtte anlaşınca yer ve saat hazır mesaj olarak paylaşılır, takvime eklenir.
 - **Mekan türü:** kafe, restoran, bar, park ya da sinema seçince semtler o türün bolluğuna göre yeniden sıralanır.
@@ -29,8 +32,8 @@ Arkadaşlarının geldiği yerleri ekle, İstanbul, Ankara ya da İzmir'de **yol
   <img src="docs/telefon-oneri.png" width="260" alt="Linkle gönderilen öneriyi açan kişinin gördüğü sayfa">
 </p>
 
-> Sınırlar: 2-5 kişi, herkes aynı şehirde, tahmini süreler. Araç süreleri trafiksizdir; toplu taşıma hafta içi akşam
-> seferlerine göredir, minibüs ve dolmuşu içermez.
+> Sınırlar: 2-8 kişi, herkes aynı şehirde, tahmini süreler. Araç süreleri trafiksizdir; toplu taşıma hafta içi akşam ya da
+> cumartesi öğleden sonra seferlerine göredir (pazar daha seyrek olabilir), minibüs ve dolmuşu içermez.
 
 ## Çalıştır
 
@@ -65,12 +68,14 @@ Kurallar [`src/lib/rank.ts`](src/lib/rank.ts) içinde.
 ## Toplu taşıma süreleri
 
 Ücretsiz bir servis bu şehirleri yeterince kapsamadığı için süreler ve yollar önceden hesaplanır, uygulamayla birlikte
-gelir: İstanbul'da 8.763, İzmir'de 12.027 kareden (yaklaşık 550 metre) her buluşma bölgesine. Çalışırken dış servise istek gitmez, sonuç anında çıkar.
+gelir: hafta içi için İstanbul'da 8.763, İzmir'de 12.027 kareden (yaklaşık 550 metre) her buluşma bölgesine. Hafta sonu
+tablosu İstanbul'da 8.741, İzmir'de 9.171 karedir; İzmir'in kırsalında hafta sonu sefer belirgin biçimde azalır. Çalışırken dış servise istek gitmez, sonuç anında çıkar.
 
 - [`scripts/fetch-transit.mjs`](scripts/fetch-transit.mjs) tarifeleri indirir. İETT'nin CSV dosyası Excel'in satır
   sınırında kesilmiş ve seferlerin yalnızca %14'ünü içeriyor; tam veri ZIP dosyasından alınır.
 - [`scripts/build-transit.mjs`](scripts/build-transit.mjs) hafta içi akşam seferlerini (İstanbul 22.103, İzmir 10.247) tersten tarayarak "19:00-20:00
-  arasında orada olmak için en geç ne zaman çıkmalıyım?" sorusunu yanıtlar ve ortancayı yazar. Yol
+  arasında orada olmak için en geç ne zaman çıkmalıyım?" sorusunu yanıtlar ve ortancayı yazar. `--hafta-sonu`
+  ile aynı hesabı cumartesi 13:00-18:00 için yapar (İstanbul 30.934, İzmir 13.674 sefer). Yol
   seçerken az aktarma tercih edilir: bir araca daha binmek ancak 4 dakikadan çok kazandırıyorsa seçilir.
 - Bir yolu adım adım görmek için: `node scripts/build-transit.mjs istanbul --yol 40.9905,29.029 "Taksim|Beyoğlu"`
 
@@ -80,7 +85,7 @@ yansıtmaz; yoğun saatte daha uzun sürebilir.
 | Kaynak | Güncellik |
 |---|---|
 | İETT otobüs ve metrobüs | Mart 2026 tarifesi |
-| Metro ve tramvay | Metro İstanbul servisi, 30 Aralık 2026 akşamı |
+| Metro ve tramvay | Metro İstanbul servisi, 30 Aralık 2026 akşamı ve 2 Ocak 2027 cumartesi |
 | Marmaray ve vapur | 2024'te biten eski dosya; saatler değişmiş olabilir |
 | İzmir otobüs (ESHOT) | Aralık 2026 tarifesi |
 | İzmir metro, tramvay | Temmuz 2026 tarifesi |

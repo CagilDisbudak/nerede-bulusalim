@@ -79,12 +79,12 @@ async function metro(path, body) {
   }, 4);
 }
 
-/** Her istasyonun hafta içi akşam kalkışları, hattın bir yönünde. */
-async function timetables() {
-  const path = `${DIR}/metro.json`;
+/** Her istasyonun hattın bir yönündeki kalkışları: hafta içi akşam ya da cumartesi öğleden sonra. */
+async function timetables(saturday) {
+  const path = `${DIR}/metro${saturday ? "-cumartesi" : ""}.json`;
   if (existsSync(path)) return;
   const day = new Date(Date.now() + 86_400_000);
-  while ([0, 6].includes(day.getUTCDay())) day.setUTCDate(day.getUTCDate() + 1);
+  while (saturday ? day.getUTCDay() !== 6 : [0, 6].includes(day.getUTCDay())) day.setUTCDate(day.getUTCDate() + 1);
   const date = day.toISOString().slice(0, 10);
   const stations = await metro("GetStations");
   const lines = Object.groupBy(stations, (s) => s.LineId);
@@ -101,7 +101,7 @@ async function timetables() {
       s.times = {};
       for (const d of l.directions) {
         try {
-          const data = await metro("GetTimeTable", { BoardingStationId: s.Id, DirectionId: d.DirectionId, DateTime: `${date}T18:00:00` });
+          const data = await metro("GetTimeTable", { BoardingStationId: s.Id, DirectionId: d.DirectionId, DateTime: `${date}T${saturday ? 15 : 18}:00:00` });
           s.times[d.DirectionId] = data.flatMap((x) => x.TimeInfos?.Times ?? []);
         } catch {
           failed++; // son istasyondan ileri yönde kalkış yoktur, bu olağan
@@ -110,12 +110,12 @@ async function timetables() {
     }
   }));
   writeFileSync(path, JSON.stringify({ date, lines: out }));
-  console.log(`metro.json ${out.length} hat, ${date} 18:00, yanıtsız ${failed}`);
+  console.log(`${path} ${out.length} hat, ${date}, yanıtsız ${failed}`);
 }
 
-/** İzmir vapurları: iskele çiftleri arasında hafta içi seferler. GTFS bağlantısı bozuk olduğu için servisten alınır. */
-async function ferries() {
-  const path = `${IZMIR}/ferries.json`;
+/** İzmir vapurları: iskele çiftleri arasında pazartesi ya da cumartesi seferleri. GTFS bağlantısı bozuk olduğu için servisten alınır. */
+async function ferries(saturday) {
+  const path = `${IZMIR}/ferries${saturday ? "-cumartesi" : ""}.json`;
   if (existsSync(path)) return;
   const get = (what) =>
     retry(what, async () => {
@@ -128,7 +128,7 @@ async function ferries() {
   const sailings = [];
   await Promise.all(Array.from({ length: 4 }, async () => {
     for (let pair; (pair = pairs.pop()); ) {
-      for (const line of await get(`vapursaatleri/${pair.join("/")}/1/1`))
+      for (const line of await get(`vapursaatleri/${pair.join("/")}/${saturday ? 6 : 1}/1`))
         for (const row of line.seferSatirlari) {
           const from = row.seferSaatleri[0]?.KalkisSaati, to = row.seferSaatleri.at(-1)?.VarisSaati;
           if (from && to && !row.IptalMi) sailings.push([...pair, from, to]);
@@ -136,7 +136,7 @@ async function ferries() {
     }
   }));
   writeFileSync(path, JSON.stringify({ piers, sailings }));
-  console.log(`ferries.json ${piers.length} iskele, ${sailings.length} sefer`);
+  console.log(`${path} ${piers.length} iskele, ${sailings.length} sefer`);
 }
 
 mkdirSync(IZMIR, { recursive: true });
@@ -145,8 +145,8 @@ mkdirSync(`${DIR}/rail`, { recursive: true });
 await Promise.all([
   ...Object.entries(FILES).map(([name, url]) => download(DIR, name, url)),
   ...Object.entries(IZMIR_FILES).map(([name, url]) => download(IZMIR, name, url)),
-  timetables(),
-  ferries(),
+  timetables(false).then(() => timetables(true)),
+  ferries(false).then(() => ferries(true)),
 ]);
 for (const name of Object.keys(IZMIR_FILES)) {
   const out = `${IZMIR}/${name.replace(".zip", "")}`;

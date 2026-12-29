@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { CITIES, type City } from "@/lib/cities";
 import { areaKey, titleOf } from "@/lib/rank";
 import { pack } from "@/lib/share";
-import { type Kind, MAX_PEOPLE, MIN_PEOPLE, type Mode, type Point, type RankedArea } from "@/lib/types";
+import { type Day, type Kind, MAX_PEOPLE, MIN_PEOPLE, type Mode, type Point, type RankedArea } from "@/lib/types";
 import { askAreas, type Found } from "./ask";
 import { useCity } from "./city";
 import { blank, type Row, START, useRows } from "./list";
@@ -13,7 +13,7 @@ import { NoArea, Sources } from "./Notes";
 import { Headline } from "./Headline";
 import { COLORS, initialOf, nameOf } from "./people";
 import { fromPoint, fromSearch, loadPlaces, locateMe, outside, type Spot } from "./place";
-import { KindPicker, ModePicker } from "./Pickers";
+import { DayPicker, KindPicker, ModePicker } from "./Pickers";
 import { PlaceSearch } from "./PlaceSearch";
 import { Results, Waiting } from "./Results";
 import { ShareLinks } from "./ShareLinks";
@@ -35,6 +35,7 @@ export function Planner() {
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [selected, setSelected] = useState(0);
   const [kind, setKind] = useState<Kind>("all");
+  const [day, setDay] = useState<Day>("weekday");
   const [retry, setRetry] = useState(0);
   const [note, setNote] = useState("");
 
@@ -42,7 +43,9 @@ export function Planner() {
   const located = people.filter((p) => p.place);
   const ready = located.length >= MIN_PEOPLE;
   const key = ready ? located.map((p) => `${p.id}:${p.place!.lat.toFixed(3)},${p.place!.lon.toFixed(3)},${p.mode}`).join(";") : "";
-  const current = answer && answer.key === `${key}#${kind}#${retry}` ? answer : null;
+  const transit = located.some((p) => p.mode === "transit");
+  const asked = `${key}#${kind}#${transit && day}#${retry}`; // herkes araçlaysa gün sonucu değiştirmez
+  const current = answer && answer.key === asked ? answer : null;
 
   useEffect(() => {
     if (!key) return;
@@ -54,15 +57,15 @@ export function Planner() {
     });
     const done = (part: Found) => {
       if (stop.signal.aborted) return;
-      setAnswer({ key: `${key}#${kind}#${retry}`, people: rows.map((r) => r.id), ...part });
+      setAnswer({ key: asked, people: rows.map((r) => r.id), ...part });
       setSelected(0);
     };
-    const timer = setTimeout(() => void askAreas(rows, kind, stop.signal).then(done), 350);
+    const timer = setTimeout(() => void askAreas(rows, kind, day, stop.signal).then(done), 350);
     return () => {
       clearTimeout(timer);
       stop.abort();
     };
-  }, [key, kind, retry]);
+  }, [key, kind, day, asked]);
 
   const update = (id: number, change: Partial<Row>) =>
     setPeople((list) => list.map((p) => (p.id === id ? { ...p, ...change } : p)));
@@ -103,7 +106,7 @@ export function Planner() {
   /** Linke tam nokta değil semt merkezi yazılır. */
   const linkTo = (area: RankedArea) => {
     const guests = people.flatMap((p) => (p.place ? [{ ...p.place.semt, name: p.name.trim(), mode: p.mode }] : []));
-    return `${window.location.origin}/oneri#${pack({ city, kind, area: areaKey(area), people: guests })}`;
+    return `${window.location.origin}/oneri#${pack({ city, kind, day, area: areaKey(area), people: guests })}`;
   };
 
   const pickingIndex = people.findIndex((p) => p.id === picking);
@@ -158,7 +161,7 @@ export function Planner() {
                   label={p.place?.label ?? null}
                   onPick={(x) => {
                     setNote("");
-                    settle(p.id, fromSearch(city, x));
+                    settle(p.id, x);
                   }}
                   onLocate={() => locate(p.id)}
                   onUseMap={() => {
@@ -222,6 +225,7 @@ export function Planner() {
         {note && <p className="note" role="alert">{note}</p>}
 
         {ready && <KindPicker value={kind} onChange={setKind} />}
+        {ready && transit && <DayPicker value={day} onChange={setDay} />}
 
         <div aria-live="polite" aria-busy={ready && !current}>
           {ready && !current && <Waiting people={located} />}
@@ -251,7 +255,7 @@ export function Planner() {
                   </>
                 )}
               />
-              <Sources city={city} modes={people.filter((p) => p.place).map((p) => p.mode)} />
+              <Sources city={city} modes={people.filter((p) => p.place).map((p) => p.mode)} day={day} />
             </>
           )}
         </div>

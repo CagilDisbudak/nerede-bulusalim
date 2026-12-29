@@ -1,7 +1,8 @@
 import type { City } from "./cities";
 
 export type Point = { lat: number; lon: number };
-export type Place = Point & { name: string; district: string };
+/** stop: durak ya da istasyonsa türü ("metro", "iskele"...). */
+export type Place = Point & { name: string; district: string; stop?: string };
 export type Venue = Point & { name: string; kind: VenueKind };
 /** counts: yürüme mesafesindeki mekânlar, türe göre. venues her türden en yakın 6 mekânı içerir. */
 export type Area = Place & { counts: Record<VenueKind, number>; venues: Venue[] };
@@ -12,6 +13,9 @@ export type Kind = (typeof KINDS)[number];
 export type VenueKind = Exclude<Kind, "all">;
 export const MODES = ["car", "transit"] as const;
 export type Mode = (typeof MODES)[number];
+/** Toplu taşıma hangi günün seferlerine göre hesaplanır. */
+export const DAYS = ["weekday", "weekend"] as const;
+export type Day = (typeof DAYS)[number];
 /** Nereden ve nasıl geldiği. */
 export type Traveller = Point & { mode: Mode };
 /** Bir buluşma bölgesi ve her kişinin oraya yol süresi (saniye, istekteki kişi sırasıyla). */
@@ -24,7 +28,7 @@ export type Ride = { line: string; to: string };
 export type RankedArea = TimedArea & { rides: (Ride[] | null)[] };
 
 export const MIN_PEOPLE = 2;
-export const MAX_PEOPLE = 5;
+export const MAX_PEOPLE = 8;
 export const MAX_TIMES = 6;
 export const MAX_DAYS_AHEAD = 30;
 
@@ -34,6 +38,7 @@ export type Meeting = {
   failed: boolean;
   city: City;
   kind: Kind;
+  day: Day;
   areas: RankedArea[];
   /** Önerilen zamanlar (ISO, erkenden geçe) ve uyan kişilerin sıraları. over: zamanı geçti. */
   times: { at: string; slots: number[]; over: boolean }[];

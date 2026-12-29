@@ -14,9 +14,10 @@ export const SCHEMA = `
   );
   ALTER TABLE meetings ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'all';
   ALTER TABLE meetings ADD COLUMN IF NOT EXISTS city text NOT NULL DEFAULT 'istanbul';
+  ALTER TABLE meetings ADD COLUMN IF NOT EXISTS day text NOT NULL DEFAULT 'weekday';
   CREATE TABLE IF NOT EXISTS people (
     meeting_id text NOT NULL REFERENCES meetings ON DELETE CASCADE,
-    slot smallint NOT NULL CHECK (slot BETWEEN 0 AND 4),
+    slot smallint NOT NULL,
     key_hash text NOT NULL,
     owner boolean NOT NULL,
     name text NOT NULL,
@@ -27,6 +28,7 @@ export const SCHEMA = `
     UNIQUE (meeting_id, key_hash)
   );
   ALTER TABLE people ADD COLUMN IF NOT EXISTS mode text NOT NULL DEFAULT 'car';
+  ALTER TABLE people DROP CONSTRAINT IF EXISTS people_slot_check; -- eski sınır 5 kişiydi; sınırı artık ekleme sorgusu koyar
   -- Bir zaman, ona "uyar" diyen en az bir kişi oldukça öneridir; ayrı bir öneri tablosu yok.
   CREATE TABLE IF NOT EXISTS time_votes (
     meeting_id text NOT NULL,

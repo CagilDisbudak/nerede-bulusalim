@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "data": "node scripts/build-data.mjs",
-    "transit": "node scripts/fetch-transit.mjs && node scripts/build-transit.mjs istanbul && node scripts/build-transit.mjs izmir",
+    "transit": "node scripts/fetch-transit.mjs && node scripts/build-transit.mjs istanbul && node scripts/build-transit.mjs istanbul --hafta-sonu && node scripts/build-transit.mjs izmir && node scripts/build-transit.mjs izmir --hafta-sonu",
     "test": "vitest run",
     "postinstall": "node scripts/copy-map-worker.mjs"
   },

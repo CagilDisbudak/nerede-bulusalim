@@ -6,17 +6,17 @@ import type { Entry } from "./meetings";
 import { travelTable } from "./osrm";
 import { areaKey, rankAreas } from "./rank";
 import { transitOf } from "./transit";
-import { type Kind, KINDS, MAX_DAYS_AHEAD, type Mode, MODES, type Point, type RankedArea, type Traveller } from "./types";
+import { type Day, DAYS, type Kind, KINDS, MAX_DAYS_AHEAD, type Mode, MODES, type Point, type RankedArea, type Traveller } from "./types";
 
 export const fail = (status: number, error: string) => Response.json({ error }, { status });
 
 /** Süreler kişinin geliş biçimine göre bulunur; toplu taşımayla gelenin konumu dış servise gitmez. only: yalnızca bu semt. */
-export async function rankFor(city: City, people: Traveller[], kind: Kind, only?: string): Promise<RankedArea[]> {
+export async function rankFor(city: City, people: Traveller[], kind: Kind, day: Day, only?: string): Promise<RankedArea[]> {
   const all = AREAS[city];
   const drivers = people.filter((p) => p.mode === "car");
   const [byCar, transit] = await Promise.all([
     drivers.length ? travelTable(drivers, all) : [],
-    drivers.length < people.length ? transitOf(city) : null,
+    drivers.length < people.length ? transitOf(city, day) : null,
   ]);
   const table = people.map((p) => (p.mode === "car" ? byCar[drivers.indexOf(p)] : all.map((a) => transit!.seconds(p, a))));
   const asked = all.findIndex((a) => areaKey(a) === only);
@@ -31,6 +31,7 @@ export async function rankFor(city: City, people: Traveller[], kind: Kind, only?
 export const cityOf = (p: Point) => CITY_KEYS.find((city) => placeIn(city, p, PLACES[city])) ?? null;
 
 export const parseKind = (value: unknown): Kind | null => KINDS.find((k) => k === value) ?? null;
+export const parseDay = (value: unknown): Day | null => DAYS.find((d) => d === value) ?? null;
 export const parseMode = (value: unknown): Mode | null => MODES.find((m) => m === value) ?? null;
 
 /** Gelecekteki, en çok 30 gün sonrası bir an; saniyeler atılır. */

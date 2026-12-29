@@ -1,5 +1,5 @@
 import { CITIES, type City } from "@/lib/cities";
-import { placeIn } from "@/lib/geo";
+import { nearest, placeIn } from "@/lib/geo";
 import type { Place, Point } from "@/lib/types";
 
 /** semt: paylaşılan linke tam nokta yerine yazılan semt merkezi. */
@@ -13,6 +13,33 @@ const SOURCES: Record<City, () => Promise<{ default: Place[] }>> = {
   izmir: () => import("@/data/izmir/places.json"),
 };
 export const loadPlaces = (city: City) => SOURCES[city]().then((m) => m.default);
+
+type Stops = { kinds: string[]; districts: string[]; rows: (string | number)[][] };
+const STOPS: Record<City, (() => Promise<{ default: Stops }>) | null> = {
+  istanbul: () => import("@/data/istanbul/stops.json"),
+  ankara: null, // açık durak verisi yok
+  izmir: () => import("@/data/izmir/stops.json"),
+};
+const stops = new Map<City, Promise<Place[]>>();
+/** İstasyon, iskele ve duraklar; liste büyük olduğu için ancak bir yer kutusuna dokununca iner. */
+export function loadStops(city: City): Promise<Place[]> {
+  const known = stops.get(city);
+  if (known) return known;
+  const fresh = (async () => {
+    const data = (await STOPS[city]?.())?.default;
+    return (data?.rows as [string, number, number, number, number][] | undefined)?.map(([name, d, k, lat, lon]) => ({ name, district: data!.districts[d], stop: data!.kinds[k], lat, lon })) ?? [];
+  })();
+  stops.set(city, fresh);
+  fresh.catch(() => stops.delete(city));
+  return fresh;
+}
+const STOP_WORD: Record<string, string> = { durak: "durağı", iskele: "iskelesi" };
+
+/** Aramadan seçilen durak; paylaşırken yerine en yakın semt yazılır. */
+export function fromStop(city: City, p: Place, places: Place[]): Spot {
+  const { lat, lon } = nearest(p, places);
+  return { city, lat: p.lat, lon: p.lon, label: `${p.name} ${STOP_WORD[p.stop!] ?? p.stop}`, semt: { lat, lon } };
+}
 
 export const fromSearch = (city: City, p: Place): Spot => ({
   city,

@@ -5,14 +5,15 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { CITIES } from "@/lib/cities";
 import { decide } from "@/lib/decision";
-import type { Meeting, Mode, Point } from "@/lib/types";
+import type { Day, Meeting, Mode, Point } from "@/lib/types";
+import { dayKind } from "@/lib/when";
 import { useCity } from "./city";
 import { Decided } from "./Decided";
 import { NoArea, Sources } from "./Notes";
 import { Headline } from "./Headline";
 import { COLORS, initialOf, type Person } from "./people";
-import { fromPoint, fromSearch, locateMe, outside, type Spot } from "./place";
-import { KindPicker, MODE_LABELS, ModeIcon, ModePicker } from "./Pickers";
+import { fromPoint, locateMe, outside, type Spot } from "./place";
+import { DAY_LABELS, DayPicker, KindPicker, MODE_LABELS, ModeIcon, ModePicker } from "./Pickers";
 import { PlaceSearch } from "./PlaceSearch";
 import { Results } from "./Results";
 import { ShareLinks } from "./ShareLinks";
@@ -118,6 +119,10 @@ export function Group({ id }: { id: string | null }) {
   const selected = Math.min(chosen ?? Math.max(0, areas.findIndex((a) => a === decision?.area)), Math.max(0, areas.length - 1));
   const full = !me && people.length >= COLORS.length;
 
+  // En çok kişiye uyan zaman başka bir güne denk geliyorsa süreleri o güne çevirmek önerilir.
+  const lead = meeting?.times.filter((t) => !t.over).reduce<Meeting["times"][number] | null>((a, b) => (a && a.slots.length >= b.slots.length ? a : b), null);
+  const leadDay = lead ? dayKind(lead.at) : null;
+
   /** İşi yapar, sonra buluşmayı yeniden okur. Başarılıysa true döner. */
   const act = async (work: () => Promise<unknown>) => {
     setBusy(true);
@@ -171,6 +176,11 @@ export function Group({ id }: { id: string | null }) {
     });
   };
 
+  const changeDay = (day: Day) => {
+    setSelected(null);
+    void act(() => call(`/${id}/day`, "PUT", key, { day }));
+  };
+
   const submit = () => {
     if (!shownName.trim()) return setNote("Adını yaz, arkadaşların seni tanısın.");
     if (!spot) return setNote("Nereden geleceğini ekle.");
@@ -207,7 +217,7 @@ export function Group({ id }: { id: string | null }) {
           city={city}
           question="Nereden geliyorsun?"
           label={spot?.label ?? me?.label ?? null}
-          onPick={(p) => choose(fromSearch(city, p))}
+          onPick={choose}
           onLocate={() => locateMe().then(chooseAt, (e: Error) => setNote(e.message))}
           onUseMap={() => {
             setPicking(true);
@@ -367,6 +377,19 @@ export function Group({ id }: { id: string | null }) {
                 }}
               />
             )}
+            {me && people.some((p) => p.mode === "transit") && (
+              <>
+                <DayPicker value={meeting.day} disabled={busy} onChange={changeDay} />
+                {leadDay && leadDay !== meeting.day && (
+                  <p className="note">
+                    Önerilen zaman {leadDay === "weekend" ? "hafta sonuna" : "hafta içine"} denk geliyor.{" "}
+                    <button type="button" disabled={busy} onClick={() => changeDay(leadDay)}>
+                      {DAY_LABELS[leadDay]} sürelerini göster
+                    </button>
+                  </p>
+                )}
+              </>
+            )}
           </>
         )}
 
@@ -391,7 +414,7 @@ export function Group({ id }: { id: string | null }) {
                   cast: (area) => void act(() => call(`/${id}/vote`, "PUT", key, { area })),
                 }}
               />
-              <Sources city={city} modes={people.map((p) => p.mode)} />
+              <Sources city={city} modes={people.map((p) => p.mode)} day={meeting!.day} />
             </>
           )}
         </div>

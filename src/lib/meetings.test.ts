@@ -2,7 +2,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Db, SCHEMA } from "./db";
 import { parseTime } from "./api";
-import { createMeeting, removePerson, saveMe, setKind, setTime, viewMeeting, vote } from "./meetings";
+import { createMeeting, removePerson, saveMe, setDay, setKind, setTime, viewMeeting, vote } from "./meetings";
 import { areaKey } from "./rank";
 import type { RankedArea } from "./types";
 
@@ -39,7 +39,7 @@ describe("buluşma", () => {
     expect((await viewMeeting(db, id, owner, rank))!.people.map((p) => p.mode)).toEqual(["car", "transit"]);
     expect(rank).toHaveBeenCalledTimes(2);
     const at = ({ lat, lon }: typeof can, mode: string) => ({ lat, lon, mode });
-    expect(rank).toHaveBeenLastCalledWith("istanbul", [at(ayse, "car"), at(can, "transit")], "all");
+    expect(rank).toHaveBeenLastCalledWith("istanbul", [at(ayse, "car"), at(can, "transit")], "all", "weekday");
   });
   it("başka şehirden biri katılamaz, katılan başka şehre geçemez", async () => {
     const { id, key } = await createMeeting(db, "izmir", { ...ayse, lat: 38.456, lon: 27.12 });
@@ -76,12 +76,12 @@ describe("buluşma", () => {
     for (const hidden of ["40.987", "41.061", "hash", owner, guest]) expect(stranger).not.toContain(hidden);
   });
 
-  it("aynı anda gelenlerden en çok 5 kişi girer", async () => {
+  it("aynı anda gelenlerden en çok 8 kişi girer", async () => {
     const { id } = await createMeeting(db, "istanbul", ayse);
-    const all = await Promise.all(Array.from({ length: 8 }, () => saveMe(db, id, null, "istanbul", can)));
-    expect(all.filter((r) => r.status === "ok")).toHaveLength(4);
+    const all = await Promise.all(Array.from({ length: 11 }, () => saveMe(db, id, null, "istanbul", can)));
+    expect(all.filter((r) => r.status === "ok")).toHaveLength(7);
     expect(all.filter((r) => r.status === "full")).toHaveLength(4);
-    expect((await viewMeeting(db, id, null, rank))!.people.map((p) => p.slot)).toEqual([0, 1, 2, 3, 4]);
+    expect((await viewMeeting(db, id, null, rank))!.people.map((p) => p.slot)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
   });
 
   it("oy sayılır; öneriden düşen semte verilen oy sayılmaz", async () => {
@@ -116,6 +116,27 @@ describe("buluşma", () => {
     expect((await db.query("SELECT 1 FROM people WHERE meeting_id = $1", [id])).rows).toEqual([]);
   });
 
+  it("günü yalnızca katılanlar değiştirir ve sıralama yenilenir", async () => {
+    const { id, guest } = await pair();
+    expect((await viewMeeting(db, id, guest, rank))!.day).toBe("weekday");
+    expect(await setDay(db, id, "yanlış", "weekend")).toBe(false);
+    expect(await setDay(db, id, guest, "weekend")).toBe(true);
+    expect((await viewMeeting(db, id, guest, rank))!.day).toBe("weekend");
+    expect(rank).toHaveBeenCalledTimes(2);
+    expect(rank).toHaveBeenLastCalledWith("istanbul", expect.anything(), "all", "weekend");
+  });
+
+  it("5 kişilik eski tabloyu 8 kişiye açar", async () => {
+    const old = new PGlite();
+    await old.exec(SCHEMA.replace("slot smallint NOT NULL,\n    key_hash", "slot smallint NOT NULL CHECK (slot BETWEEN 0 AND 4),\n    key_hash").replace(/ALTER TABLE people DROP CONSTRAINT.*/, ""));
+    const aged = old as unknown as Db;
+    const { id } = await createMeeting(aged, "istanbul", ayse);
+    for (let i = 0; i < 4; i++) await saveMe(aged, id, null, "istanbul", can);
+    await expect(saveMe(aged, id, null, "istanbul", can)).rejects.toThrow("people_slot_check");
+    await old.exec(SCHEMA);
+    expect((await saveMe(aged, id, null, "istanbul", can)).status).toBe("ok");
+  });
+
   it("mekan türünü yalnızca katılanlar değiştirir ve sıralama yenilenir", async () => {
     const { id, guest } = await pair();
     await viewMeeting(db, id, guest, rank);
@@ -123,7 +144,7 @@ describe("buluşma", () => {
     expect(await setKind(db, id, guest, "cafe")).toBe(true);
     expect((await viewMeeting(db, id, null, rank))!.kind).toBe("cafe");
     expect(rank).toHaveBeenCalledTimes(2);
-    expect(rank).toHaveBeenLastCalledWith("istanbul", expect.any(Array), "cafe");
+    expect(rank).toHaveBeenLastCalledWith("istanbul", expect.any(Array), "cafe", "weekday");
   });
 
   const inDays = (n: number) => new Date(Math.floor(Date.now() / 60_000) * 60_000 + n * 86_400_000);

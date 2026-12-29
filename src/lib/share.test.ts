@@ -7,6 +7,7 @@ import { pack, type Shared, unpack } from "./share";
 const shared: Shared = {
   city: "istanbul",
   kind: "cafe",
+  day: "weekend",
   area: "Karaköy|Beyoğlu",
   people: [{ name: "Ayşe Ğü 🙂", lat: 40.99123, lon: 29.02987, mode: "transit" }, { name: "", lat: 41.063, lon: 28.992, mode: "car" }],
 };
@@ -21,8 +22,8 @@ describe("öneri linki", () => {
   it("yarım ya da oynanmış linki tanımaz", () => {
     const person = ["a", 41, 29, 0];
     const bad = ["", "%%%", pack(shared).slice(0, 40), raw(null), raw([2, "istanbul", "all", "x", [person, person]]), raw([1, "paris", "all", "x", [person, person]]),
-      raw([1, "istanbul", "yok", "x", [person, person]]), raw([1, "istanbul", "all", "x", [person]]), raw([1, "istanbul", "all", "x", Array(6).fill(person)]),
-      raw([1, "istanbul", "all", "x", [person, ["b", "41", 29, 0]]]), raw([1, "istanbul", "all", "x", [person, null]]), raw([1, "istanbul", "all", 5, [person, person]])];
+      raw([1, "istanbul", "yok", "x", [person, person]]), raw([1, "istanbul", "all", "x", [person]]), raw([1, "istanbul", "all", "x", Array(9).fill(person)]),
+      raw([1, "istanbul", "all", "x", [person, ["b", "41", 29, 0]]]), raw([1, "istanbul", "all", "x", [person, null]]), raw([1, "istanbul", "all", 5, [person, person]]), raw([1, "istanbul", "all", "x", [person, person], 7])];
     for (const text of bad) expect(unpack(text), text).toBeNull();
   });
 });

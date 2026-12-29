@@ -1,14 +1,14 @@
-import type { Kind, RankedArea, Traveller } from "@/lib/types";
+import type { Day, Kind, RankedArea, Traveller } from "@/lib/types";
 
 export type Found = { areas: RankedArea[]; error?: string };
 
 /** Önerileri sunucudan ister. İsimler gönderilmez. only: yalnızca bu semt (areaKey). */
-export async function askAreas(people: Traveller[], kind: Kind, signal: AbortSignal, only?: string): Promise<Found> {
+export async function askAreas(people: Traveller[], kind: Kind, day: Day, signal: AbortSignal, only?: string): Promise<Found> {
   try {
     const res = await fetch("/api/areas", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ kind, only, people: people.map(({ lat, lon, mode }) => ({ lat, lon, mode })) }),
+      body: JSON.stringify({ kind, day, only, people: people.map(({ lat, lon, mode }) => ({ lat, lon, mode })) }),
       signal,
     });
     const body = await res.json();

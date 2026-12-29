@@ -1,4 +1,4 @@
-import { type Kind, KINDS, type Mode, MODES } from "@/lib/types";
+import { type Day, DAYS, type Kind, KINDS, type Mode, MODES } from "@/lib/types";
 
 export const KIND_LABELS: Record<Kind, string> = { all: "Fark etmez", cafe: "Kafe", restaurant: "Restoran", bar: "Bar", park: "Park", cinema: "Sinema" };
 export const MODE_LABELS: Record<Mode, string> = { car: "Araçla", transit: "Toplu taşımayla" };
@@ -14,6 +14,22 @@ export function KindPicker({ value, disabled, onChange }: Props<Kind>) {
         <label key={kind}>
           <input type="radio" name="kind" checked={value === kind} onChange={() => onChange(kind)} />
           <span>{KIND_LABELS[kind]}</span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+export const DAY_LABELS: Record<Day, string> = { weekday: "Hafta içi akşam", weekend: "Hafta sonu" };
+/** Toplu taşımayla gelen varsa: süreler hangi günün seferlerine göre. */
+export function DayPicker({ value, disabled, onChange }: Props<Day>) {
+  return (
+    <fieldset className="days" disabled={disabled}>
+      <legend className="hidden">Toplu taşıma hangi güne göre hesaplansın?</legend>
+      {DAYS.map((day) => (
+        <label key={day}>
+          <input type="radio" name="day" checked={value === day} onChange={() => onChange(day)} />
+          <span>{DAY_LABELS[day]}</span>
         </label>
       ))}
     </fieldset>

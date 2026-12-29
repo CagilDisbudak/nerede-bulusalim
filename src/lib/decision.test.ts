@@ -50,7 +50,7 @@ describe("karışık ulaşım", () => {
   it("yol servisine yalnızca arabayla gelen gider, süreler kişi sırasını korur", async () => {
     const ask = vi.fn<(url: string) => Promise<Response>>(async () => Response.json({ code: "Ok", durations: [Array(77).fill(600)] }));
     vi.stubGlobal("fetch", ask);
-    const best = await rankFor("istanbul", [{ ...kadikoy, mode: "transit" }, { ...sisli, mode: "car" }], "all");
+    const best = await rankFor("istanbul", [{ ...kadikoy, mode: "transit" }, { ...sisli, mode: "car" }], "all", "weekday");
     expect(ask).toHaveBeenCalledTimes(1);
     expect(ask.mock.calls[0][0]).toContain("28.992,41.063");
     expect(ask.mock.calls[0][0]).not.toContain("29.029,40.991");
@@ -63,7 +63,7 @@ describe("karışık ulaşım", () => {
   it("herkes toplu taşımadaysa yol servisi hiç çağrılmaz", async () => {
     const ask = vi.fn();
     vi.stubGlobal("fetch", ask);
-    expect(await rankFor("istanbul", [{ ...kadikoy, mode: "transit" }, { ...sisli, mode: "transit" }], "all")).toHaveLength(3);
+    expect(await rankFor("istanbul", [{ ...kadikoy, mode: "transit" }, { ...sisli, mode: "transit" }], "all", "weekend")).toHaveLength(3);
     expect(ask).not.toHaveBeenCalled();
   });
   it("geçersiz ulaşımı reddeder, belirtilmemişi araç sayar", () => {

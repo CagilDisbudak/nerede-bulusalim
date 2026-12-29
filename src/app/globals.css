@@ -23,6 +23,9 @@
   --person-3: #2f7d4f;
   --person-4: #b0560a;
   --person-5: #4b3fa8;
+  --person-6: #00797c;
+  --person-7: #756400;
+  --person-8: #5b5468;
   --on-person: #ffffff;
 }
 @media (prefers-color-scheme: dark) {
@@ -48,6 +51,9 @@
     --person-3: #6fcb95;
     --person-4: #f0a45c;
     --person-5: #b0a4f7;
+    --person-6: #52d3cf;
+    --person-7: #d9cd55;
+    --person-8: #c3bccd;
     --on-person: #1a1220;
   }
 }
@@ -138,6 +144,15 @@ h2 { margin: 28px 0 6px; font: 800 36px/1 var(--font-sign), sans-serif; }
 .kinds input:checked + span { border-color: var(--accent); color: var(--accent); }
 .kinds input:focus-visible + span { outline: 3px solid var(--accent); outline-offset: -3px; border-radius: 6px; }
 .kinds:disabled { opacity: 0.55; }
+
+/* Gün seçimi: iki seçenekli anahtar */
+.days { display: inline-flex; margin-top: 14px; padding: 3px; border: 0; border-radius: 22px; background: var(--field); }
+.days label { position: relative; cursor: pointer; }
+.days input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.days span { display: flex; align-items: center; height: 38px; padding: 0 16px; border-radius: 19px; font-weight: 700; color: var(--quiet); }
+.days input:checked + span { background: var(--paper); color: var(--accent); box-shadow: 0 1px 3px rgb(42 27 54 / 0.2); }
+.days input:focus-visible + span { outline: 3px solid var(--accent); }
+.days:disabled { opacity: 0.55; }
 
 /* Öneriler: numara haritadaki işaretin aynısı, çubuklar bütün önerilerde aynı ölçekte */
 .results > li { padding: 10px 0; border-bottom: 1px solid var(--line); }

@@ -1,5 +1,5 @@
 import type { City } from "@/lib/cities";
-import type { Kind, Mode } from "@/lib/types";
+import type { Day, Kind, Mode } from "@/lib/types";
 
 const out = { target: "_blank", rel: "noreferrer" };
 const TRANSIT_SOURCE: Record<City, { name: string; href: string } | null> = {
@@ -9,14 +9,14 @@ const TRANSIT_SOURCE: Record<City, { name: string; href: string } | null> = {
 };
 
 /** Sürelerin ne anlama geldiği ve verinin kaynağı. */
-export function Sources({ city, modes }: { city: City; modes: Mode[] }) {
+export function Sources({ city, modes, day }: { city: City; modes: Mode[]; day: Day }) {
   const car = modes.includes("car");
   const transit = modes.includes("transit") && TRANSIT_SOURCE[city];
   return (
     <p className="fine">
       {car && "Araç süreleri trafiksiz tahmindir, yoğun saatte uzar. "}
       {transit &&
-        "Toplu taşıma süreleri ve hatları hafta içi akşam seferlerine göredir; yürüme ve bekleme dahil, minibüs ve dolmuş hariçtir. Otobüsler trafikte gecikebilir. "}
+        `Toplu taşıma süreleri ve hatları ${day === "weekend" ? "cumartesi öğleden sonraki seferlere göredir, pazar günü daha seyrek olabilir" : "hafta içi akşam seferlerine göredir"}; yürüme ve bekleme dahil, minibüs ve dolmuş hariçtir. Otobüsler trafikte gecikebilir. `}
       {car && transit && "Trafik varsa arabayla gelenin yolu göründüğünden uzun sürer. "}
       {!TRANSIT_SOURCE[city] && "Ankara’da şimdilik yalnızca araç süreleri var; kullanıma açık sefer verisi bulunamadı. "}
       {car && "Haritada dolu çizgi araç yolu, noktalı çizgi yalnızca yöndür. "}
@@ -33,7 +33,7 @@ export const NoArea = ({ city, kind }: { city: City; kind: Kind }) => (
     {kind !== "all"
       ? "Başka bir mekân türü seçmeyi dene."
       : city === "istanbul"
-        ? "Adalar’a araçla, şehir dışındaki bazı köylere akşam toplu taşımayla yol yok; o kişinin ulaşımını değiştirmeyi dene."
-        : "Merkeze uzak bazı yerlere akşam toplu taşımayla yol yok; o kişinin ulaşımını değiştirmeyi dene."}
+        ? "Adalar’a araçla, şehir dışındaki bazı köylere toplu taşımayla yol yok; o kişinin ulaşımını değiştirmeyi dene."
+        : "Merkeze uzak bazı yerlere toplu taşımayla yol yok; o kişinin ulaşımını değiştirmeyi dene."}
   </p>
 );

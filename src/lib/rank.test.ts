@@ -4,6 +4,7 @@ import { CITY_KEYS } from "./cities";
 import { AREAS, PLACES } from "./data";
 import { metres } from "./geo";
 import { rankAreas, score, venueBonus } from "./rank";
+import { fromStop, loadStops } from "@/components/place";
 import { fold, searchPlaces } from "./search";
 import { type Area, MAX_PEOPLE, type VenueKind } from "./types";
 
@@ -72,6 +73,20 @@ describe("arama", () => {
   it("ilçeyle daraltır", () => {
     expect(first("moda")).toMatchObject({ name: "Moda", district: "Kadıköy" });
     expect(searchPlaces("yenimahalle bagcilar", placesJson)[0].district).toBe("Bağcılar");
+  });
+  it("durakları da bulur, aynı adda önce semti sonra istasyonu gösterir", async () => {
+    const all = [...placesJson, ...(await loadStops("istanbul"))];
+    expect(searchPlaces("kadikoy", all)[0]).toEqual(placesJson.find((p) => p.name === "Kadıköy"));
+    expect(searchPlaces("kadikoy iskele", all)[0]).toMatchObject({ name: "Kadıköy", stop: "iskele" });
+    expect(searchPlaces("zincirlikuyu metrobüs", all)[0]).toMatchObject({ name: "Zincirlikuyu", stop: "metrobüs" });
+    expect(await loadStops("ankara")).toEqual([]);
+  });
+  it("durağın paylaşılan yeri en yakın semttir", async () => {
+    const pier = (await loadStops("istanbul")).find((p) => p.name === "Kadıköy" && p.stop === "iskele")!;
+    const spot = fromStop("istanbul", pier, placesJson);
+    expect(spot.label).toBe("Kadıköy iskelesi");
+    expect([spot.lat, spot.lon]).toEqual([pier.lat, pier.lon]);
+    expect(placesJson.some((p) => p.lat === spot.semt.lat && p.lon === spot.semt.lon)).toBe(true);
   });
   it("boş aramada sonuç vermez", () => expect(searchPlaces("  ", placesJson)).toEqual([]));
 });

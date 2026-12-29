@@ -1,19 +1,24 @@
-// Hafta içi akşam toplu taşıma sürelerini ve yollarını hesaplar: src/data/<şehir>/transit.json
-// Kullanım: node scripts/build-transit.mjs istanbul|izmir
+// Toplu taşıma sürelerini ve yollarını hesaplar: src/data/<şehir>/transit.json (hafta içi akşam) ve transit-weekend.json
+// (cumartesi). Hafta içi çalışınca aramada çıkan durakları da yazar: src/data/<şehir>/stops.json
+// Kullanım: node scripts/build-transit.mjs istanbul|izmir [--hafta-sonu]
 // Önce: node scripts/fetch-transit.mjs
 // Bir yolun ayrıntısı: node scripts/build-transit.mjs istanbul --yol 40.9905,29.029 "Taksim|Beyoğlu"
 //
 // Yöntem: her bölge için "saat T'de orada olmak istersem en geç ne zaman çıkmalıyım?" sorusu, seferler sondan
-// başa taranarak yanıtlanır (tersten bağlantı taraması). T, 19:00-20:00 arasında 5'er dakika gezer; ortanca alınır.
+// başa taranarak yanıtlanır (tersten bağlantı taraması). T hafta içi 19:00-20:00 arasında 5'er, cumartesi 13:00-18:00
+// arasında 25'er dakika gezer; ortanca alınır.
 // Yol seçilirken her araç PENALTY kadar uzun sayılır: 3 dakika için bir kez daha aktarma yapılmaz. Süreye eklenmez.
 import { readFileSync, writeFileSync } from "node:fs";
 
 const city = process.argv[2];
 const DIR = `.cache/transit/${city}`;
 const PENALTY = 240;
-const ARRIVALS = Array.from({ length: 13 }, (_, i) => 19 * 3600 + i * 300);
-const OPEN = 15 * 3600; // bu saatten önceki seferler hesaba girmez
-const CLOSE = 20 * 3600;
+const WEEKEND = process.argv.includes("--hafta-sonu");
+const DAY = WEEKEND ? "saturday" : "wednesday";
+const DAY_NAME = WEEKEND ? "cumartesi" : "hafta içi";
+const ARRIVALS = Array.from({ length: 13 }, (_, i) => (WEEKEND ? 13 * 3600 + i * 1500 : 19 * 3600 + i * 300));
+const OPEN = ARRIVALS[0] - 4 * 3600; // bu saatten önceki seferler hesaba girmez
+const CLOSE = ARRIVALS.at(-1);
 const WALK = 1.25 / 1.3; // m/sn; kuş uçuşu mesafenin gerçek yolu yaklaşık 1,3 kat
 const ACCESS = 1300; // duraktan eve ya da mekâna en çok yürüyüş (kuş uçuşu m)
 const CHANGE = 450; // aktarmada en çok yürüyüş
@@ -63,7 +68,7 @@ function csv(file, sep) {
 const MODES = { bus: [60, 0], metro: [150, 90], train: [150, 90], tram: [60, 20], ferry: [180, 60] };
 const stops = [];
 const trips = []; // { name, stops: [durak], times: [saniye] }
-const addStop = (lat, lon, name, mode) => stops.push({ lat, lon, name, board: MODES[mode][0], leave: MODES[mode][1] }) - 1;
+const addStop = (lat, lon, name, mode) => stops.push({ lat, lon, name, mode, board: MODES[mode][0], leave: MODES[mode][1] }) - 1;
 const addTrip = (name, at, times) => {
   if (times.at(-1) >= OPEN && times[0] <= CLOSE) trips.push({ name, stops: at, times });
 };
@@ -81,7 +86,7 @@ function loadBuses() {
     if (lat > 40.5 && lat < 41.7 && lon > 27.5 && lon < 30.2) index.set(s.stop_id, addStop(lat, lon, s.stop_name, "bus"));
   }
   const route = new Map(csv("iett/routes.csv", ";").map((r) => [r.route_id, repair(r.route_short_name)]));
-  const weekday = new Map(csv("iett/trips.csv", ";").filter((t) => t.service_id === "0").map((t) => [t.trip_id, route.get(t.route_id)]));
+  const weekday = new Map(csv("iett/trips.csv", ";").filter((t) => t.service_id === (WEEKEND ? "6" : "0")).map((t) => [t.trip_id, route.get(t.route_id)]));
 
   const rows = new Map();
   const text = readFileSync(`${DIR}/iett/stop_times.txt`, "latin1");
@@ -108,7 +113,7 @@ function loadBuses() {
     addTrip(weekday.get(id), known.map((r) => r[1]), at.map((d) => Math.round(start + ((end - start) * d) / at.at(-1))));
     used++;
   }
-  return `otobüs: ${index.size} durak, hafta içi ${used} sefer`;
+  return `otobüs: ${index.size} durak, ${DAY_NAME} ${used} sefer`;
 }
 
 const plain = (s) => s.toLocaleLowerCase("tr").normalize("NFD").replace(/[^a-zı]/g, "").replace(/ı/g, "i");
@@ -120,7 +125,7 @@ function alike(a, b) {
 const SPEED = { metro: [45, 15.5], tram: [30, 6.4] }; // [durak başına sn, m/sn]; M4 ve T1'in bilinen sürelerine göre
 
 function loadMetro(report) {
-  const { lines } = JSON.parse(readFileSync(`${DIR}/metro.json`, "utf8"));
+  const { lines } = JSON.parse(readFileSync(`${DIR}/metro${WEEKEND ? "-cumartesi" : ""}.json`, "utf8"));
   for (const line of lines) {
     const mode = /^M/.test(line.line) ? "metro" : "tram";
     const seen = new Set();
@@ -157,7 +162,7 @@ function loadMetro(report) {
 function loadRailFile() {
   const OPERATORS = { 4: "train", 6: "ferry", 33: "ferry", 48: "ferry" };
   const routes = new Map(csv("rail/routes.csv", ",").map((r) => [r.route_id, r]));
-  const weekday = new Set(csv("rail/calendar.csv", ",").filter((c) => c.wednesday === "1").map((c) => c.service_id));
+  const weekday = new Set(csv("rail/calendar.csv", ",").filter((c) => c[DAY] === "1").map((c) => c.service_id));
   const place = new Map(csv("rail/stops.csv", ",").map((s) => [s.stop_id, s]));
   const every = Map.groupBy(csv("rail/frequencies.csv", ","), (f) => f.trip_id);
   const times = Map.groupBy(csv("rail/stop_times.csv", ","), (s) => s.trip_id);
@@ -219,7 +224,7 @@ function loadByHand(report) {
 
 /** Standart GTFS klasörü; İzmir'in otobüs, metro, tramvay ve İZBAN dosyaları. */
 function loadGtfs(dir, mode, label) {
-  const weekday = new Set(csv(`${dir}/calendar.txt`, ",").filter((c) => c.wednesday === "1").map((c) => c.service_id));
+  const weekday = new Set(csv(`${dir}/calendar.txt`, ",").filter((c) => c[DAY] === "1").map((c) => c.service_id));
   const route = new Map(csv(`${dir}/routes.txt`, ",").map((r) => [r.route_id, label(r)]));
   const line = new Map(csv(`${dir}/trips.txt`, ",").filter((t) => weekday.has(t.service_id)).map((t) => [t.trip_id, route.get(t.route_id)]));
   const index = new Map(csv(`${dir}/stops.txt`, ",").map((s) => [s.stop_id, addStop(Number(s.stop_lat), Number(s.stop_lon), s.stop_name, mode)]));
@@ -236,11 +241,11 @@ function loadGtfs(dir, mode, label) {
     addTrip(line.get(id), list.map((r) => r[1]), list.map((r) => r[2]));
     used++;
   }
-  return `${dir}: ${index.size} durak, hafta içi ${used} sefer`;
+  return `${dir}: ${index.size} durak, ${DAY_NAME} ${used} sefer`;
 }
 
 function loadIzmirFerries() {
-  const { piers, sailings } = JSON.parse(readFileSync(`${DIR}/ferries.json`, "utf8"));
+  const { piers, sailings } = JSON.parse(readFileSync(`${DIR}/ferries${WEEKEND ? "-cumartesi" : ""}.json`, "utf8"));
   const node = new Map(piers.map((p) => [p.id, addStop(p.lat, p.lon, p.name, "ferry")]));
   let used = 0;
   for (const [a, b, from, to] of sailings) {
@@ -404,6 +409,45 @@ if (wanted > 0) {
   process.exit();
 }
 
+// ---------- aramada çıkan duraklar
+const KINDS = ["metro", "tramvay", "Marmaray", "İZBAN", "füniküler", "teleferik", "metrobüs", "iskele", "durak"];
+const kindOf = (line) =>
+  /^(M\d|Metro$)/.test(line) ? "metro" : /^T\d|tramvayı$/.test(line) ? "tramvay" : line === "Vapur" ? "iskele" : line === "Metrobüs" ? "metrobüs"
+    : /^TF\d/.test(line) ? "teleferik" : /^F\d/.test(line) ? "füniküler" : KINDS.includes(line) ? line : "durak";
+const MIN_CALLS = 30; // akşam saatlerinde bundan az sefer gören otobüs durağı aramayı kalabalıklaştırır
+if (!WEEKEND) {
+  const places = JSON.parse(readFileSync(`src/data/${city}/places.json`, "utf8"));
+  const found = new Map();
+  for (const t of trips) {
+    const kind = t.name.includes("ring") ? "durak" : kindOf(lineName(t.name));
+    for (const s of new Set(t.stops)) {
+      const stop = stops[s];
+      if (!stop.semt) stop.semt = places.reduce((a, b) => (metres(stop, b) < metres(stop, a) ? b : a));
+      const name = stopName(stop).replace(/\s*\((Kara|Deniz)\)$|\d\(.*\)$/, "").replace(/\s+(İskelesi|İskele|İstasyonu|Metrobüs|Metro)$/i, "").trim();
+      if (metres(stop, stop.semt) > 5000 || !/\p{L}{3}/u.test(name)) continue;
+      const key = `${name}|${stop.semt.district}|${kind}`;
+      const one = found.get(key) ?? { name, district: stop.semt.district, kind, calls: 0, at: new Map() };
+      one.calls++;
+      one.at.set(s, (one.at.get(s) ?? 0) + 1);
+      found.set(key, one);
+    }
+  }
+  const list = [...found.values()].filter((x) => {
+    if (x.kind !== "durak") return true;
+    if (x.calls < MIN_CALLS) return false;
+    return !KINDS.some((k) => k !== "durak" && found.has(`${x.name}|${x.district}|${k}`)) && !places.some((p) => p.name === x.name && p.district === x.district);
+  });
+  list.sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind) || b.calls - a.calls);
+  const districts = [...new Set(list.map((x) => x.district))];
+  // Aynı adlı peronların en işleği gösterilir: ortalama nokta yolun ya da denizin ortasına düşebilir.
+  const rows = list.map((x) => {
+    const s = stops[[...x.at].reduce((a, b) => (b[1] > a[1] ? b : a))[0]];
+    return [x.name, districts.indexOf(x.district), KINDS.indexOf(x.kind), Math.round(s.lat * 1e4) / 1e4, Math.round(s.lon * 1e4) / 1e4];
+  });
+  writeFileSync(`src/data/${city}/stops.json`, JSON.stringify({ kinds: KINDS, districts, rows }) + "\n");
+  console.log(`stops.json: ${rows.length} durak; ${KINDS.map((k, i) => `${k} ${rows.filter((r) => r[2] === i).length}`).join(", ")}`);
+}
+
 // ---------- tablo: şehir yaklaşık 550 metrelik karelere bölünür
 const cells = new Set();
 for (const s of stops) {
@@ -451,7 +495,7 @@ const nodes = [...routeIds.ids.keys()].slice(1).flatMap((key) => key.split(",").
 if (nodes.length / 3 >= 1 << 24) throw new Error("Yol sayısı 3 bayta sığmıyor");
 const routes = Buffer.alloc(kept.length * areas.length * 3);
 kept.flatMap((c) => c.routes).forEach((id, i) => routes.writeUIntLE(id, i * 3, 3));
-const file = `src/data/${city}/transit.json`;
+const file = `src/data/${city}/transit${WEEKEND ? "-weekend" : ""}.json`;
 writeFileSync(file, JSON.stringify({
   cell: CELL,
   areas: areas.map((a) => `${a.name}|${a.district}`),

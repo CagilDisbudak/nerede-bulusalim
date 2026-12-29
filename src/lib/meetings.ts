@@ -4,12 +4,12 @@ import { PLACES } from "./data";
 import type { Db } from "./db";
 import { nearest } from "./geo";
 import { areaKey } from "./rank";
-import { type Kind, MAX_PEOPLE, MAX_TIMES, type Meeting, MIN_PEOPLE, type RankedArea, type Traveller } from "./types";
+import { type Day, type Kind, MAX_PEOPLE, MAX_TIMES, type Meeting, MIN_PEOPLE, type RankedArea, type Traveller } from "./types";
 
 export const DAYS = 7;
 export type Entry = Traveller & { name: string };
 type Row = Entry & { slot: number; key_hash: string; owner: boolean; vote: string | null };
-type Rank = (city: City, people: Traveller[], kind: Kind) => Promise<RankedArea[]>;
+type Rank = (city: City, people: Traveller[], kind: Kind, day: Day) => Promise<RankedArea[]>;
 
 const hash = (key: string) => createHash("sha256").update(key).digest("hex");
 const token = (bytes: number) => randomBytes(bytes).toString("base64url");
@@ -41,8 +41,8 @@ async function addPerson(db: Db, id: string, me: Entry, owner: boolean): Promise
 }
 
 async function alive(db: Db, id: string) {
-  const { rows } = await db.query<{ ranked_for: string | null; ranked: RankedArea[] | null; kind: Kind; city: City }>(
-    "SELECT ranked_for, ranked, kind, city FROM meetings WHERE id = $1 AND expires_at > now()",
+  const { rows } = await db.query<{ ranked_for: string | null; ranked: RankedArea[] | null; kind: Kind; day: Day; city: City }>(
+    "SELECT ranked_for, ranked, kind, day, city FROM meetings WHERE id = $1 AND expires_at > now()",
     [id],
   );
   return rows[0];
@@ -84,15 +84,17 @@ export async function vote(db: Db, id: string, key: string, area: string | null)
   return rows.length > 0;
 }
 
-/** Mekan türü herkes için ortaktır; buluşmadaki herkes değiştirebilir. */
-export async function setKind(db: Db, id: string, key: string, kind: Kind) {
+async function choose(db: Db, id: string, key: string, column: "kind" | "day", value: string) {
   const { rows } = await db.query(
-    `UPDATE meetings SET kind = $3 WHERE id = $1 AND expires_at > now()
+    `UPDATE meetings SET ${column} = $3 WHERE id = $1 AND expires_at > now()
        AND EXISTS (SELECT 1 FROM people WHERE meeting_id = $1 AND key_hash = $2) RETURNING id`,
-    [id, hash(key), kind],
+    [id, hash(key), value],
   );
   return rows.length > 0;
 }
+/** Mekan türü ve gün herkes için ortaktır; buluşmadaki herkes değiştirebilir. */
+export const setKind = (db: Db, id: string, key: string, kind: Kind) => choose(db, id, key, "kind", kind);
+export const setDay = (db: Db, id: string, key: string, day: Day) => choose(db, id, key, "day", day);
 
 /** Zamana "uyar" der (yeni zamansa önerir) ya da vazgeçer. Buluşma, seçilen zamandan bir gün sonrasına dek açık kalır. */
 export async function setTime(db: Db, id: string, key: string, at: Date, fits: boolean) {
@@ -135,11 +137,11 @@ export async function viewMeeting(db: Db, id: string, key: string | null, rank: 
   let failed = false;
   if (rows.length >= MIN_PEOPLE) {
     // Yalnızca birinin yeri ya da ulaşımı veya mekan türü değişince yeniden sıralanır; sonuç buluşmayla saklanır.
-    const key = `${meeting.city};${meeting.kind};${rows.map((p) => `${p.lat},${p.lon},${p.mode}`).join(";")}`;
+    const key = `${meeting.city};${meeting.kind};${meeting.day};${rows.map((p) => `${p.lat},${p.lon},${p.mode}`).join(";")}`;
     if (meeting.ranked_for === key && meeting.ranked) areas = meeting.ranked;
     else {
       try {
-        areas = await rank(meeting.city, rows.map(({ lat, lon, mode }) => ({ lat, lon, mode })), meeting.kind);
+        areas = await rank(meeting.city, rows.map(({ lat, lon, mode }) => ({ lat, lon, mode })), meeting.kind, meeting.day);
         await db.query("UPDATE meetings SET ranked_for = $2, ranked = $3::jsonb WHERE id = $1", [id, key, JSON.stringify(areas)]);
       } catch (error) {
         console.error("buluşma sıralaması:", error);
@@ -156,6 +158,7 @@ export async function viewMeeting(db: Db, id: string, key: string | null, rank: 
     failed,
     city: meeting.city,
     kind: meeting.kind,
+    day: meeting.day,
     areas,
     times: times.rows.map((t) => ({ at: t.at.toISOString(), slots: t.slots, over: t.over })),
     people: rows.map((p) => ({

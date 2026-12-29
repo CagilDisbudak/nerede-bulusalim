@@ -13,7 +13,7 @@ const QUERIES = {
   places: (c) => `[out:json][timeout:90];${inside(c)}(nwr[place~"^(suburb|quarter|neighbourhood|town|village)$"][name](area.a);rel[boundary=administrative][admin_level~"^(6|8)$"](area.a););out center tags qt;`,
   districts: (c) => `[out:json][timeout:120];${inside(c)}rel[boundary=administrative][admin_level=6](area.a);out geom qt;`,
 };
-const MAX_AREAS = 94; // OSRM tablosu 100 nokta kabul ediyor; 5 kişi + bölgeler buna sığmalı
+const MAX_AREAS = 92; // OSRM tablosu 100 nokta kabul ediyor; 8 kişi + bölgeler buna sığmalı
 const RADIUS_M = 450; // bir bölgenin yürüme çevresi
 const MIN_GAP_M = 1000;
 // Kafe ve restoran bölgenin kendisini belirler; bar, park ve sinema için biraz daha uzağa yürünür.

@@ -1,16 +1,16 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
-import type { City } from "@/lib/cities";
+import { CITIES, type City } from "@/lib/cities";
 import { searchPlaces } from "@/lib/search";
 import type { Place } from "@/lib/types";
-import { loadPlaces } from "./place";
+import { fromSearch, fromStop, loadPlaces, loadStops, type Spot } from "./place";
 
 type Props = {
   city: City;
   question: string;
   label: string | null;
-  onPick: (place: Place) => void;
+  onPick: (spot: Spot) => void;
   onLocate: () => void;
   onUseMap: () => void;
 };
@@ -25,12 +25,13 @@ export function PlaceSearch({ city, question, label, onPick, onLocate, onUseMap 
     loadPlaces(city).then((places) => current && setLoaded({ city, places }), () => {});
     return () => void (current = false);
   }, [city]);
+  const [stops, setStops] = useState<{ city: City; list: Place[] } | null>(null);
   const places = loaded?.city === city ? loaded.places : null;
   const open = query !== null;
-  const matches = open && places ? searchPlaces(query, places) : [];
+  const matches = open && places ? searchPlaces(query, stops?.city === city ? [...places, ...stops.list] : places) : [];
   const options = open
     ? [
-        ...matches.map((p) => ({ key: `${p.name}|${p.district}`, title: p.name, note: p.district, run: () => onPick(p) })),
+        ...matches.map((p) => ({ key: `${p.name}|${p.district}|${p.stop}`, title: p.name, note: p.stop ? `${p.stop}, ${p.district}` : p.district, run: () => onPick(p.stop ? fromStop(city, p, places!) : fromSearch(city, p)) })),
         ...(query.trim() === ""
           ? [
               { key: "gps", title: "Konumumu kullan", note: "", run: onLocate },
@@ -55,11 +56,12 @@ export function PlaceSearch({ city, question, label, onPick, onLocate, onUseMap 
         aria-autocomplete="list"
         aria-activedescendant={options[active] ? `${id}-${active}` : undefined}
         autoComplete="off"
-        placeholder="Semt ya da mahalle"
+        placeholder={CITIES[city].transit ? "Semt ya da durak" : "Semt ya da mahalle"}
         value={query ?? label ?? ""}
         onFocus={() => {
           setQuery("");
           setActive(0);
+          loadStops(city).then((list) => setStops({ city, list }), () => {}); // inmezse semtlerle devam edilir
         }}
         onBlur={() => setQuery(null)}
         onChange={(e) => {

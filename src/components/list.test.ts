@@ -16,7 +16,7 @@ describe("hatırlanan kişiler", () => {
     expect(back[0].places.izmir!.label).toBe("Karşıyaka");
   });
   it("bozuk kaydı yok sayar, bozuk yeri atlar", () => {
-    for (const text of [null, "", "{", "5", "[]", "[null,null]", JSON.stringify(Array(6).fill(rows[1]))]) expect(fromText(text), String(text)).toBeNull();
+    for (const text of [null, "", "{", "5", "[]", "[null,null]", JSON.stringify(Array(9).fill(rows[1]))]) expect(fromText(text), String(text)).toBeNull();
     const odd = [{ ...rows[0], places: { istanbul: { ...spot, lat: 10 }, izmir: { ...spot, semt: undefined } } }, { name: 5, mode: "uçak", color: "red" }];
     const back = fromText(JSON.stringify(odd))!;
     expect(back.map((r) => [r.name, r.mode, r.color, r.places])).toEqual([["Ayşe", "transit", COLORS[0], {}], ["", "car", COLORS[1], {}]]);
