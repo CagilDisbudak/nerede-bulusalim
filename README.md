@@ -11,6 +11,7 @@ Arkadaşlarının geldiği yerleri ekle, İstanbul, Ankara ya da İzmir'de **yol
 - **Haritada yol:** araçla gelenin geçeceği yol çizilir. Toplu taşımayla gelen noktalı düz çizgiyle bağlanır.
 - **Karar:** çoğunluk aynı semtte anlaşınca yer ve saat hazır mesaj olarak paylaşılır, takvime eklenir.
 - **Mekan türü:** kafe, restoran, bar, park ya da sinema seçince semtler o türün bolluğuna göre yeniden sıralanır.
+- **Koyu tema:** telefon ya da bilgisayar koyu moddaysa sayfa ve harita da koyu açılır.
 
 > Sınırlar: 2-5 kişi, herkes aynı şehirde, tahmini süreler. Araç süreleri trafiksizdir; toplu taşıma hafta içi akşam
 > seferlerine göredir, minibüs ve dolmuşu içermez.

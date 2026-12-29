@@ -14,7 +14,13 @@ export const metadata: Metadata = {
   description: "Arkadaşlarının geldiği yerleri ekle, İstanbul, Ankara ya da İzmir'de yolu en adil paylaştıran semti bul.",
 };
 
-export const viewport: Viewport = { themeColor: "#9c2a78" };
+export const viewport: Viewport = {
+  colorScheme: "light dark",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#9c2a78" },
+    { media: "(prefers-color-scheme: dark)", color: "#6f1d56" },
+  ],
+};
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

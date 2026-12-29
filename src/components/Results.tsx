@@ -79,7 +79,7 @@ export function Results({ areas, people, kind, selected, onSelect, votes }: Prop
               <span className="number">{i + 1}</span>
               <span className="area-name">{a.name}</span>
               {a.name !== a.district && <span className="district">{a.district}</span>}
-              <span className="gap">{gap === 0 ? "Herkese eşit yol" : `Aradaki fark ${gap} dk`}</span>
+              <span className="gap">{gap === 0 ? "Herkese eşit yol" : `${gap} dk fark`}</span>
               {!on && (
                 <span className="brief">
                   {people.map((p, k) => (

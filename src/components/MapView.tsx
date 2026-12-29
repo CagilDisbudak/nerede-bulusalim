@@ -5,7 +5,9 @@ import { type GeoJSONSource, LngLatBounds, Map as MapLibre, Marker, NavigationCo
 import { useEffect, useRef } from "react";
 import { CITIES, type City } from "@/lib/cities";
 import { titleOf } from "@/lib/rank";
+import { spread } from "@/lib/spread";
 import type { Point, RankedArea } from "@/lib/types";
+import { paintMap } from "./mapColors";
 import { initialOf, nameOf, type Person } from "./people";
 import type { Roads } from "./roads";
 
@@ -25,28 +27,44 @@ type Props = {
 };
 
 const STYLE = "https://tiles.openfreemap.org/styles/positron";
-// Hazır harita soluk gridir; kara, deniz ve park uygulamanın renklerine çekilir.
-const [LAND, WATER, GREEN, STREET, CASING, NAME] = ["#f8f5fa", "#b9d9e8", "#d9ead6", "#e9e2ee", "#d9cde1", "#4a3a57"];
-const PAINT: [property: "background-color" | "fill-color" | "line-color" | "text-color", color: string, layers: string[]][] = [
-  ["background-color", LAND, ["background"]],
-  ["fill-color", WATER, ["water"]],
-  ["fill-color", GREEN, ["park", "landcover_wood"]],
-  ["fill-color", "#f2edf5", ["landuse_residential", "building"]],
-  ["fill-color", LAND, ["road_area_pier"]],
-  ["line-color", LAND, ["road_pier"]],
-  ["line-color", WATER, ["waterway"]],
-  ["line-color", STREET, ["highway_minor", "highway_path", "highway_major_subtle"]],
-  ["line-color", CASING, ["highway_major_casing", "highway_motorway_casing", "highway_motorway_bridge_casing", "tunnel_motorway_casing"]],
-  ["line-color", "#cdbcd8", ["boundary_2", "boundary_3"]],
-  ["text-color", NAME, ["label_other", "label_village", "label_town", "label_city", "label_city_capital"]],
-  ["text-color", "#2f6d8c", ["water_name_point_label", "water_name_line_label"]],
-];
+const DARK = "(prefers-color-scheme: dark)";
+/** Harita CSS değişkenini tanımaz; o anki temadaki rengi okunur. */
+const shade = (color: string) => getComputedStyle(document.documentElement).getPropertyValue(color.slice(4, -1)).trim();
+
+/** Haritadaki işaret: yeri kaydırılırsa ince bir sap gerçek noktasını gösterir. */
+type Placed = { marker: Marker; stem: HTMLElement; half: number; r: number; weight: number };
+
+function place(m: MapLibre, pin: HTMLElement, at: [number, number], weight: number, options: { draggable?: boolean; color?: string } = {}): Placed {
+  const box = document.createElement("div");
+  box.className = `pin${weight ? "" : " on"}`;
+  const stem = document.createElement("i");
+  stem.hidden = true;
+  if (options.color) stem.style.background = options.color;
+  box.append(stem, pin);
+  const marker = new Marker({ element: box, draggable: options.draggable }).setLngLat(at).addTo(m);
+  box.removeAttribute("aria-label"); // adı içindeki işaret taşır
+  const [w, h] = [pin.offsetWidth, pin.offsetHeight];
+  return { marker, stem, half: Math.max(0, w - h) / 2, r: h / 2, weight };
+}
+
+/** Üst üste binen işaretleri o anki yakınlığa göre ayırır. */
+function arrange(m: MapLibre, placed: Placed[]) {
+  const pins = placed.map(({ marker, half, r, weight }) => ({ ...m.project(marker.getLngLat()), half, r, weight }));
+  spread(pins).forEach(({ x, y }, i) => {
+    const { marker, stem, r } = placed[i];
+    marker.setOffset([x, y]);
+    const far = Math.hypot(x, y);
+    stem.hidden = far < r / 2;
+    stem.style.width = `${far}px`;
+    stem.style.transform = `rotate(${Math.atan2(-y, -x)}rad)`;
+  });
+}
 
 export default function MapView(props: Props) {
   const { city, people, areas, selected, picking, movable } = props;
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibre | null>(null);
-  const markers = useRef<Marker[]>([]);
+  const markers = useRef<Placed[]>([]);
   const latest = useRef(props);
   useEffect(() => {
     latest.current = props;
@@ -63,9 +81,14 @@ export default function MapView(props: Props) {
     m.touchZoomRotate.disableRotation();
     m.addControl(new NavigationControl({ showCompass: false }), "top-right");
     m.on("click", (e) => latest.current.onPoint({ lat: e.lngLat.lat, lon: e.lngLat.lng }));
-    m.on("style.load", () => {
-      for (const [property, color, layers] of PAINT) for (const id of layers) if (m.getLayer(id)) m.setPaintProperty(id, property, color);
-    });
+    const theme = window.matchMedia(DARK);
+    const dress = () => {
+      paintMap(m, theme.matches);
+      drawLinks(m, latest.current);
+    };
+    m.on("style.load", dress);
+    theme.addEventListener("change", dress);
+    m.on("zoom", () => arrange(m, markers.current));
     m.on("load", () => {
       for (const layer of m.getStyle().layers)
         if (layer.type === "symbol" && JSON.stringify(layer.layout?.["text-field"] ?? "").includes("name"))
@@ -93,6 +116,7 @@ export default function MapView(props: Props) {
     });
     map.current = m;
     return () => {
+      theme.removeEventListener("change", dress);
       map.current = null;
       m.remove();
     };
@@ -110,7 +134,7 @@ export default function MapView(props: Props) {
   useEffect(() => {
     const m = map.current;
     if (!m) return;
-    markers.current.forEach((x) => x.remove());
+    markers.current.forEach((x) => x.marker.remove());
     markers.current = [];
     areas.forEach((a, i) => {
       const el = document.createElement("button");
@@ -122,7 +146,7 @@ export default function MapView(props: Props) {
         e.stopPropagation();
         latest.current.onSelect(i);
       };
-      markers.current.push(new Marker({ element: el }).setLngLat([a.lon, a.lat]).addTo(m));
+      markers.current.push(place(m, el, [a.lon, a.lat], i === selected ? 0 : 3));
     });
     people.forEach((p, i) => {
       if (!p.place) return;
@@ -132,15 +156,22 @@ export default function MapView(props: Props) {
       el.textContent = initialOf(nameOf(p, i));
       const draggable = movable === undefined || movable === p.id;
       if (!draggable) el.classList.add("fixed");
-      const marker = new Marker({ element: el, draggable }).setLngLat([p.place.lon, p.place.lat]).addTo(m);
+      el.setAttribute("role", "img");
       el.setAttribute("aria-label", `${nameOf(p, i)}: ${p.place.label}`);
+      const placed = place(m, el, [p.place.lon, p.place.lat], 1, { draggable, color: p.color });
+      const { marker } = placed;
+      marker.on("dragstart", () => {
+        placed.stem.hidden = true;
+      });
       marker.on("dragend", () => {
-        const { lat, lng } = marker.getLngLat();
+        const { lat, lng } = m.unproject(m.project(marker.getLngLat()).add(marker.getOffset())); // işaretin göründüğü yer
         marker.setLngLat([p.place!.lon, p.place!.lat]); // yeni yer kabul edilirse işaret oradan yeniden çizilir
+        arrange(m, markers.current);
         latest.current.onMove(p.id, { lat, lon: lng });
       });
-      markers.current.push(marker);
+      markers.current.push(placed);
     });
+    arrange(m, markers.current);
     drawLinks(m, latest.current);
     // people her çizimde yeni dizi olabilir; işaretler yalnızca içerik değişince yenilenir.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -178,7 +209,7 @@ function drawLinks(m: MapLibre, { people, areas, selected, roads }: Props) {
       return [
         {
           type: "Feature" as const,
-          properties: { color: p.color, road: !!road, shift: road ? (order++ - (count - 1) / 2) * 4 : 0 },
+          properties: { color: shade(p.color), road: !!road, shift: road ? (order++ - (count - 1) / 2) * 4 : 0 },
           geometry: { type: "LineString" as const, coordinates: road ?? [[p.place.lon, p.place.lat], [area.lon, area.lat]] },
         },
       ];
