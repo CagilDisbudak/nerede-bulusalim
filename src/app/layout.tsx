@@ -5,7 +5,11 @@ import "./globals.css";
 const text = Sofia_Sans({ variable: "--font-text", subsets: ["latin", "latin-ext"] });
 const sign = Sofia_Sans_Extra_Condensed({ variable: "--font-sign", subsets: ["latin", "latin-ext"] });
 
+// Paylaşım görselinin tam adresi için; Vercel bu değişkeni kendisi verir.
+const host = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+
 export const metadata: Metadata = {
+  metadataBase: new URL(host ? `https://${host}` : "http://localhost:3000"),
   title: "Nerede buluşalım?",
   description: "Arkadaşlarının geldiği yerleri ekle, İstanbul'da yolu en adil paylaştıran semti bul.",
 };
