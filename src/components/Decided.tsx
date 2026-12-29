@@ -2,7 +2,7 @@ import type { Decision } from "@/lib/decision";
 import { dayOf, hourOf } from "@/lib/when";
 
 /** Çoğunluk anlaştığında çıkan özet: hazır mesaj ve takvim. */
-export function Decided({ id, decision: { area, at } }: { id: string; decision: Decision }) {
+export function Decided({ id, decision: { area, title, at } }: { id: string; decision: Decision }) {
   const where = area.name === area.district ? area.name : `${area.name}, ${area.district}`;
   const message = [
     `Buluşma: ${where}`,
@@ -12,7 +12,7 @@ export function Decided({ id, decision: { area, at } }: { id: string; decision: 
   ].filter(Boolean).join("\n");
   return (
     <section className="decided" aria-live="polite">
-      <h2>{area.name}</h2>
+      <h2>{title}</h2>
       <p>
         {at ? (
           <>

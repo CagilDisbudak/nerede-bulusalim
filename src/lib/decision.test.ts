@@ -18,6 +18,14 @@ describe("karar", () => {
     expect(cast([Z])).toBeNull();
     expect(cast([Z, Z, B])!.area.name).toBe("Zincirlikuyu");
   });
+  it("aynı adlı iki öneri varsa ilçeyi de yazar, yoksa yazmaz", () => {
+    const twins = [{ ...area("Hürriyet"), district: "Bağcılar" }, { ...area("Hürriyet"), district: "Bahçelievler" }, area("Bomonti")];
+    const pick = (vote: string) => decide({ areas: twins, times: [], people: [person(0, vote), person(1, vote)] })!;
+    expect(pick("Hürriyet|Bahçelievler").title).toBe("Hürriyet, Bahçelievler");
+    expect(pick(B).title).toBe("Bomonti");
+    const file = calendar("abc", "İstanbul", pick("Hürriyet|Bağcılar"), "2027-01-08T16:00:00.000Z", "https://ornek.test");
+    expect(file).toContain("SUMMARY:Buluşma: Hürriyet\\, Bağcılar\r\n");
+  });
   it("zamanı yalnızca çoğunluğa uyan tek seçenek varsa ekler", () => {
     const at = (times: Meeting["times"]) => cast([Z, Z, Z], times)!.at;
     expect(at([])).toBeNull();
@@ -27,7 +35,7 @@ describe("karar", () => {
     expect(at([time("a", [0, 1, 2], true), time("b", [0, 1])])).toBe("b");
   });
   it("takvim dosyası kurallara uyar", () => {
-    const text = calendar("abc", "İstanbul", areas[1], "2027-01-08T16:00:00.000Z", `https://ornek.test/b/${"x".repeat(80)}`);
+    const text = calendar("abc", "İstanbul", { area: areas[1], title: areas[1].name, at: null }, "2027-01-08T16:00:00.000Z", `https://ornek.test/b/${"x".repeat(80)}`);
     expect(text).toContain("DTSTART:20270108T160000Z\r\nDTEND:20270108T180000Z\r\n");
     expect(text).toContain("LOCATION:Zincirlikuyu\\, Şişli\\, İstanbul");
     for (const line of text.split("\r\n")) expect(Buffer.byteLength(line)).toBeLessThanOrEqual(75);

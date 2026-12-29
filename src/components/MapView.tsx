@@ -4,6 +4,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { type GeoJSONSource, LngLatBounds, Map as MapLibre, Marker, NavigationControl, setWorkerUrl } from "maplibre-gl";
 import { useEffect, useRef } from "react";
 import { CITIES, type City } from "@/lib/cities";
+import { titleOf } from "@/lib/rank";
 import type { Point, RankedArea } from "@/lib/types";
 import { nameOf, type Person } from "./people";
 import type { Roads } from "./roads";
@@ -96,8 +97,8 @@ export default function MapView(props: Props) {
       const el = document.createElement("button");
       el.type = "button";
       el.className = `area-pin${i === selected ? " on" : ""}`;
-      el.textContent = i === selected ? a.name : String(i + 1);
-      el.setAttribute("aria-label", `${i + 1}. öneri: ${a.name}`);
+      el.textContent = i === selected ? titleOf(a, areas) : String(i + 1);
+      el.setAttribute("aria-label", `${i + 1}. öneri: ${titleOf(a, areas)}`);
       el.onclick = (e) => {
         e.stopPropagation();
         latest.current.onSelect(i);

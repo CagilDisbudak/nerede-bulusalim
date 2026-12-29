@@ -1,7 +1,7 @@
-import { areaKey } from "./rank";
+import { areaKey, titleOf } from "./rank";
 import type { Meeting, RankedArea } from "./types";
 
-export type Decision = { area: RankedArea; at: string | null };
+export type Decision = { area: RankedArea; title: string; at: string | null };
 
 /** Katılanların yarısından fazlası aynı semte oy verdiyse karar çıkar; zaman da çoğunluğa uyuyorsa eklenir. */
 export function decide({ people, areas, times }: Pick<Meeting, "people" | "areas" | "times">): Decision | null {
@@ -11,7 +11,7 @@ export function decide({ people, areas, times }: Pick<Meeting, "people" | "areas
   const fitting = times.filter((t) => !t.over && most(t.slots.length));
   const top = Math.max(...fitting.map((t) => t.slots.length));
   const best = fitting.filter((t) => t.slots.length === top);
-  return { area, at: best.length === 1 ? best[0].at : null }; // eşitlikte uygulama seçim yapmaz
+  return { area, title: titleOf(area, areas), at: best.length === 1 ? best[0].at : null }; // eşitlikte uygulama seçim yapmaz
 }
 
 const HOURS = 2;
@@ -34,7 +34,7 @@ function fold(line: string) {
   return out;
 }
 
-export function calendar(id: string, city: string, area: RankedArea, at: string, link: string) {
+export function calendar(id: string, city: string, { area, title }: Decision, at: string, link: string) {
   const start = Date.parse(at);
   const where = area.name === area.district ? area.name : `${area.name}, ${area.district}`;
   return [
@@ -46,7 +46,7 @@ export function calendar(id: string, city: string, area: RankedArea, at: string,
     `DTSTAMP:${stamp(Date.now())}`,
     `DTSTART:${stamp(start)}`,
     `DTEND:${stamp(start + HOURS * 3_600_000)}`,
-    `SUMMARY:${escape(`Buluşma: ${area.name}`)}`,
+    `SUMMARY:${escape(`Buluşma: ${title}`)}`,
     `LOCATION:${escape(area.name === city ? city : `${where}, ${city}`)}`,
     `GEO:${area.lat};${area.lon}`,
     `DESCRIPTION:${escape(`Ayrıntılar: ${link}`)}`,

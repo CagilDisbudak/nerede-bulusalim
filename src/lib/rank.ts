@@ -20,6 +20,10 @@ export function score(seconds: number[]) {
 /** Bir bölgenin oylamada kullanılan kimliği. */
 export const areaKey = (a: { name: string; district: string }) => `${a.name}|${a.district}`;
 
+/** Ekranda görünen ad; öneriler arasında aynı adlı başka semt varsa ilçesiyle birlikte. */
+export const titleOf = (a: Area, among: Area[]) =>
+  among.some((b) => b.name === a.name && b.district !== a.district) ? `${a.name}, ${a.district}` : a.name;
+
 /**
  * Mekânı bol semte küçük avantaj: mekân sayısının her iki katına çıkışı 1 dakika, en çok 3 dakika.
  * Bir dakika için kafesiz bir mahalleyi öne almamaya yeter, adaleti bozmaya yetmez.
