@@ -1,5 +1,5 @@
 import { areaKey, countOf } from "@/lib/rank";
-import type { Kind, RankedArea } from "@/lib/types";
+import type { Kind, Mode, RankedArea } from "@/lib/types";
 import { nameOf, type Person } from "./people";
 
 type Votes = {
@@ -14,6 +14,7 @@ type Props = {
   areas: RankedArea[];
   people: Person[];
   kind: Kind;
+  mode: Mode;
   selected: number;
   onSelect: (i: number) => void;
   votes?: Votes;
@@ -22,9 +23,11 @@ type Props = {
 const KIND_TEXT: Record<Kind, string> = { all: "kafe ve restoran", cafe: "kafe", restaurant: "restoran" };
 
 const minutes = (s: number) => Math.max(1, Math.round(s / 60));
-const directions = (lat: number, lon: number) => `https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}`;
+const TRAVEL: Record<Mode, string> = { car: "driving", transit: "transit" };
 
-export function Results({ areas, people, kind, selected, onSelect, votes }: Props) {
+export function Results({ areas, people, kind, mode, selected, onSelect, votes }: Props) {
+  const directions = (lat: number, lon: number) =>
+    `https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}&travelmode=${TRAVEL[mode]}`;
   const longest = Math.max(...areas.flatMap((a) => a.seconds)); // üç kart aynı ölçeği kullanır
   return (
     <ol className="results">

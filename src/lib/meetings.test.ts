@@ -2,7 +2,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Db, SCHEMA } from "./db";
 import { parseTime } from "./api";
-import { createMeeting, removePerson, saveMe, setKind, setTime, viewMeeting, vote } from "./meetings";
+import { createMeeting, removePerson, saveMe, setKind, setMode, setTime, viewMeeting, vote } from "./meetings";
 import { areaKey } from "./rank";
 import type { RankedArea } from "./types";
 
@@ -32,6 +32,15 @@ async function pair() {
 }
 
 describe("buluşma", () => {
+  it("ulaşım seçimi ortaktır, sonucu yeniden sıralatır ve yalnızca katılana açıktır", async () => {
+    const { id, owner, guest } = await pair();
+    expect((await viewMeeting(db, id, owner, rank))!.mode).toBe("car");
+    expect(await setMode(db, id, "yanlış", "transit")).toBe(false);
+    expect(await setMode(db, id, guest, "transit")).toBe(true);
+    expect((await viewMeeting(db, id, owner, rank))!.mode).toBe("transit");
+    expect(rank).toHaveBeenCalledTimes(2);
+    expect(rank).toHaveBeenLastCalledWith(expect.anything(), "all", "transit");
+  });
   it("ikinci kişi katılınca öneri çıkar ve sonuç saklanır", async () => {
     const { id, key } = await createMeeting(db, ayse);
     expect((await viewMeeting(db, id, key, rank))!.areas).toEqual([]);
@@ -107,7 +116,7 @@ describe("buluşma", () => {
     expect(await setKind(db, id, guest, "cafe")).toBe(true);
     expect((await viewMeeting(db, id, null, rank))!.kind).toBe("cafe");
     expect(rank).toHaveBeenCalledTimes(2);
-    expect(rank).toHaveBeenLastCalledWith(expect.any(Array), "cafe");
+    expect(rank).toHaveBeenLastCalledWith(expect.any(Array), "cafe", "car");
   });
 
   const inDays = (n: number) => new Date(Math.floor(Date.now() / 60_000) * 60_000 + n * 86_400_000);

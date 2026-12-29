@@ -4,15 +4,18 @@ import { inIstanbul } from "./geo";
 import type { Entry } from "./meetings";
 import { travelTable } from "./osrm";
 import { rankAreas } from "./rank";
-import { type Area, type Kind, KINDS, MAX_DAYS_AHEAD, type Point } from "./types";
+import { transitTable } from "./transit";
+import { type Area, type Kind, KINDS, MAX_DAYS_AHEAD, type Mode, MODES, type Point } from "./types";
 
 export const fail = (status: number, error: string) => Response.json({ error }, { status });
 
-export async function rankFor(people: Point[], kind: Kind) {
-  return rankAreas(areas as Area[], await travelTable(people, areas as Area[]), kind);
+export async function rankFor(people: Point[], kind: Kind, mode: Mode) {
+  const all = areas as Area[];
+  return rankAreas(all, mode === "transit" ? transitTable(people, all) : await travelTable(people, all), kind);
 }
 
 export const parseKind = (value: unknown): Kind | null => KINDS.find((k) => k === value) ?? null;
+export const parseMode = (value: unknown): Mode | null => MODES.find((m) => m === value) ?? null;
 
 /** Gelecekteki, en çok 30 gün sonrası bir an; saniyeler atılır. */
 export function parseTime(value: unknown, now = Date.now()): Date | null {

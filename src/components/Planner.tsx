@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import places from "@/data/places.json";
-import { type Kind, MAX_PEOPLE, MIN_PEOPLE, type Point, type RankedArea } from "@/lib/types";
-import { KindPicker } from "./KindPicker";
+import { type Kind, MAX_PEOPLE, MIN_PEOPLE, type Mode, type Point, type RankedArea } from "@/lib/types";
+import { NoArea, Sources } from "./Notes";
 import { COLORS, nameOf, type Person } from "./people";
 import { fromPoint, fromSearch, locateMe, OUTSIDE } from "./place";
+import { KindPicker, ModePicker } from "./Pickers";
 import { PlaceSearch } from "./PlaceSearch";
 import { Results } from "./Results";
 import { Stage } from "./Stage";
@@ -26,13 +27,14 @@ export function Planner() {
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [selected, setSelected] = useState(0);
   const [kind, setKind] = useState<Kind>("all");
+  const [mode, setMode] = useState<Mode>("car");
   const [retry, setRetry] = useState(0);
   const [note, setNote] = useState("");
 
   const located = people.filter((p) => p.place);
   const ready = located.length >= MIN_PEOPLE;
   const key = ready ? located.map((p) => `${p.id}:${p.place!.lat.toFixed(3)},${p.place!.lon.toFixed(3)}`).join(";") : "";
-  const current = answer && answer.key === `${key}#${kind}#${retry}` ? answer : null;
+  const current = answer && answer.key === `${key}#${kind}#${mode}#${retry}` ? answer : null;
 
   useEffect(() => {
     if (!key) return;
@@ -44,7 +46,7 @@ export function Planner() {
     });
     const done = (part: Pick<Answer, "areas" | "error">) => {
       if (stop.signal.aborted) return;
-      setAnswer({ key: `${key}#${kind}#${retry}`, people: rows.map((r) => r.id), ...part });
+      setAnswer({ key: `${key}#${kind}#${mode}#${retry}`, people: rows.map((r) => r.id), ...part });
       setSelected(0);
     };
     const timer = setTimeout(async () => {
@@ -52,7 +54,7 @@ export function Planner() {
         const res = await fetch("/api/areas", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ kind, people: rows.map(({ lat, lon }) => ({ lat, lon })) }), // isimler gönderilmez
+          body: JSON.stringify({ kind, mode, people: rows.map(({ lat, lon }) => ({ lat, lon })) }), // isimler gönderilmez
           signal: stop.signal,
         });
         const body = await res.json();
@@ -65,7 +67,7 @@ export function Planner() {
       clearTimeout(timer);
       stop.abort();
     };
-  }, [key, kind, retry]);
+  }, [key, kind, mode, retry]);
 
   const update = (id: number, change: Partial<Person>) =>
     setPeople((list) => list.map((p) => (p.id === id ? { ...p, ...change } : p)));
@@ -183,7 +185,12 @@ export function Planner() {
         </p>
         {note && <p className="note" role="alert">{note}</p>}
 
-        {ready && <KindPicker value={kind} onChange={setKind} />}
+        {ready && (
+          <>
+            <ModePicker value={mode} onChange={setMode} />
+            <KindPicker value={kind} onChange={setKind} />
+          </>
+        )}
 
         <div aria-live="polite" aria-busy={ready && !current}>
           {ready && !current && <p className="status">Yol süreleri hesaplanıyor…</p>}
@@ -196,7 +203,7 @@ export function Planner() {
             </p>
           )}
           {current && !current.error && !areas.length && (
-            <p className="note">Herkesin araçla ulaşabildiği bir yer bulunamadı. Adalar gibi araç girmeyen bir konum varsa değiştir.</p>
+            <NoArea mode={mode} />
           )}
           {areas.length > 0 && (
             <>
@@ -206,12 +213,9 @@ export function Planner() {
                 people={current!.people.map((id) => people.find((p) => p.id === id)!)}
                 selected={selected}
                 onSelect={setSelected}
+                mode={mode}
               />
-              <p className="fine">
-                Süreler araçla ve trafiksiz tahmindir. Yoğun saatte daha uzun sürer. Yol hesabı{" "}
-                <a href="https://project-osrm.org" target="_blank" rel="noreferrer">OSRM</a>, mekânlar{" "}
-                <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>.
-              </p>
+              <Sources mode={mode} />
             </>
           )}
         </div>

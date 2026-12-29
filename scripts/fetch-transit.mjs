@@ -1,0 +1,110 @@
+// Toplu taşıma kaynaklarını .cache/transit altına indirir. Kaynak: İBB Açık Veri Portalı (İBB Açık Veri Lisansı).
+// Sunucu büyük dosyalarda bağlantıyı sık sık yarıda kesiyor; bu yüzden boyut her seferinde denetlenir.
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+
+const DIR = ".cache/transit";
+const UA = "transit-table-build/0.1";
+const IETT = "https://data.ibb.gov.tr/dataset/8540e256-6df5-4719-85bc-e64e91508ede/resource";
+const RAIL = "https://data.ibb.gov.tr/dataset/121a9892-7945-419a-9b89-49f6083926df/resource";
+const METRO = "https://api.ibb.gov.tr/MetroIstanbul/api/MetroMobile/V2";
+const FILES = {
+  "iett/routes.csv": `${IETT}/46dbe388-c8c2-45c4-ac72-c06953de56a2/download/routes.csv`,
+  "iett/stops.csv": `${IETT}/2299bc82-983b-4bdf-8520-5cef8c555e29/download/stops.csv`,
+  "iett/trips.csv": `${IETT}/7ff49bdd-b0d2-4a6e-9392-b598f77f5070/download/trips.csv`,
+  // CSV hali Excel'in satır sınırında kesilmiş (seferlerin %14'ü); tam veri yalnızca ZIP'te.
+  "iett/stop_times.zip": `${IETT}/80401c1c-c240-4a32-8f40-ef697100a681/download/stop_times.zip`,
+  "rail/calendar.csv": `${RAIL}/c84ca913-29ac-4f15-87cd-076aef3dccd6/download/calendar.csv`,
+  "rail/frequencies.csv": `${RAIL}/a4c86ce6-64da-41e2-9584-5d83b5fb895c/download/frequencies.csv`,
+  "rail/routes.csv": `${RAIL}/36b554c7-cae0-4b7e-978f-fc6a43664e88/download/routes.csv`,
+  "rail/stop_times.csv": `${RAIL}/ac646b83-3b6f-4ca2-afb4-9071ab44d9af/download/stop_times.csv`,
+  "rail/stops.csv": `${RAIL}/d1f7c258-bbc1-406f-9ab2-7a7c1797c673/download/stops.csv`,
+  "rail/trips.csv": `${RAIL}/dcee1700-e59f-4a5f-8009-f602045a4507/download/trips.csv`,
+  "points.geojson":
+    "https://data.ibb.gov.tr/dataset/04ec9805-2483-46c7-914f-30c50857a846/resource/3dc8203f-3613-48a8-85e9-24fffb7821ad/download/rayli_sistem_istasyon_poi_verisi.geojson",
+};
+
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function retry(what, run, tries = 8) {
+  for (let i = 1; ; i++) {
+    try {
+      return await run();
+    } catch (error) {
+      if (i === tries) throw new Error(`${what}: ${error.message}`);
+      await pause(1500 * i);
+    }
+  }
+}
+
+async function download(name, url) {
+  const path = `${DIR}/${name}`;
+  if (existsSync(path)) return;
+  await retry(name, async () => {
+    const head = await fetch(url, { method: "HEAD", headers: { "User-Agent": UA } });
+    const size = Number(head.headers.get("content-length"));
+    const res = await fetch(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(180_000) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const body = Buffer.from(await res.arrayBuffer());
+    if (size && body.length !== size) throw new Error(`eksik indi (${body.length}/${size})`);
+    writeFileSync(`${path}.part`, body);
+    renameSync(`${path}.part`, path);
+  });
+  console.log(`${name} ${(statSync(path).size / 1e6).toFixed(1)} MB`);
+}
+
+async function metro(path, body) {
+  return retry(path, async () => {
+    const res = await fetch(`${METRO}/${path}`, {
+      method: body ? "POST" : "GET",
+      headers: { "User-Agent": UA, "Content-Type": "application/json" },
+      body: body && JSON.stringify(body),
+      signal: AbortSignal.timeout(25_000),
+    });
+    const json = await res.json();
+    if (!json.Success) throw new Error("servis hata döndü");
+    return json.Data;
+  }, 4);
+}
+
+/** Her istasyonun hafta içi akşam kalkışları, hattın bir yönünde. */
+async function timetables() {
+  const path = `${DIR}/metro.json`;
+  if (existsSync(path)) return;
+  const day = new Date(Date.now() + 86_400_000);
+  while ([0, 6].includes(day.getUTCDay())) day.setUTCDate(day.getUTCDate() + 1);
+  const date = day.toISOString().slice(0, 10);
+  const stations = await metro("GetStations");
+  const lines = Object.groupBy(stations, (s) => s.LineId);
+  const out = [];
+  for (const [id, list] of Object.entries(lines)) {
+    const directions = await metro(`GetDirectionById/${id}`);
+    out.push({ line: list[0].LineName.replace(/[^\w]/g, ""), directions, stations: list.sort((a, b) => a.Order - b.Order) });
+  }
+  const jobs = out.flatMap((l) => l.stations.map((s) => ({ l, s })));
+  let failed = 0;
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    for (let job; (job = jobs.pop()); ) {
+      const { l, s } = job;
+      s.times = {};
+      for (const d of l.directions) {
+        try {
+          const data = await metro("GetTimeTable", { BoardingStationId: s.Id, DirectionId: d.DirectionId, DateTime: `${date}T18:00:00` });
+          s.times[d.DirectionId] = data.flatMap((x) => x.TimeInfos?.Times ?? []);
+        } catch {
+          failed++; // son istasyondan ileri yönde kalkış yoktur, bu olağan
+        }
+      }
+    }
+  }));
+  writeFileSync(path, JSON.stringify({ date, lines: out }));
+  console.log(`metro.json ${out.length} hat, ${date} 18:00, yanıtsız ${failed}`);
+}
+
+mkdirSync(`${DIR}/iett`, { recursive: true });
+mkdirSync(`${DIR}/rail`, { recursive: true });
+await Promise.all([...Object.entries(FILES).map(([name, url]) => download(name, url)), timetables()]);
+if (!existsSync(`${DIR}/iett/stop_times.txt`)) {
+  execFileSync("unzip", ["-oq", `${DIR}/iett/stop_times.zip`, "stop_times.txt", "-d", `${DIR}/iett`]);
+}
+console.log("Kaynaklar hazır:", readFileSync(`${DIR}/iett/routes.csv`, "utf8").split("\n").length - 2, "otobüs güzergâhı");

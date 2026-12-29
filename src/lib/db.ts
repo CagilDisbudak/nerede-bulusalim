@@ -13,6 +13,7 @@ export const SCHEMA = `
     ranked jsonb
   );
   ALTER TABLE meetings ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'all';
+  ALTER TABLE meetings ADD COLUMN IF NOT EXISTS mode text NOT NULL DEFAULT 'car';
   CREATE TABLE IF NOT EXISTS people (
     meeting_id text NOT NULL REFERENCES meetings ON DELETE CASCADE,
     slot smallint NOT NULL CHECK (slot BETWEEN 0 AND 4),

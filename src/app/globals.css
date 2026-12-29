@@ -56,14 +56,14 @@ button:disabled { opacity: 0.55; cursor: default; }
 .people span.name { line-height: 48px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .people .mine .dot { background: var(--ink); }
 h2 { margin: 26px 0 8px; font: 800 34px/1 var(--font-sign), sans-serif; }
-.kinds { margin-bottom: 20px; border: 0; display: flex; flex-wrap: wrap; gap: 8px; }
-.kinds legend { margin-bottom: 8px; color: var(--quiet); }
-.kinds label { position: relative; cursor: pointer; }
-.kinds input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
-.kinds span { display: flex; align-items: center; min-height: 44px; padding: 0 16px; border: 2px solid var(--line); border-radius: 22px; font-weight: 700; }
-.kinds input:checked + span { border-color: var(--erguvan); color: var(--erguvan); background: var(--erguvan-soft); }
-.kinds input:focus-visible + span { outline: 3px solid var(--erguvan); outline-offset: 2px; }
-.kinds:disabled { opacity: 0.55; }
+.choice { margin-bottom: 20px; border: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.choice legend { margin-bottom: 8px; color: var(--quiet); }
+.choice label { position: relative; cursor: pointer; }
+.choice input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.choice span { display: flex; align-items: center; min-height: 44px; padding: 0 16px; border: 2px solid var(--line); border-radius: 22px; font-weight: 700; }
+.choice input:checked + span { border-color: var(--erguvan); color: var(--erguvan); background: var(--erguvan-soft); }
+.choice input:focus-visible + span { outline: 3px solid var(--erguvan); outline-offset: 2px; }
+.choice:disabled { opacity: 0.55; }
 .when li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .when .at { display: block; }
 .when .fits { color: var(--quiet); font-size: 15px; }

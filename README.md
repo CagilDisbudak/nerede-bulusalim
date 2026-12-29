@@ -6,9 +6,12 @@ Arkadaşlarının geldiği yerleri ekle, İstanbul'da **yolu en adil paylaştır
 - **Tek başına:** herkesin yerini sen gir, sonucu hemen gör.
 - **Grup linkiyle:** linki WhatsApp'tan gönder, herkes kendi yerini girsin, gün ve saat önersin,
   sonra zamanı ve semti birlikte seçin. Üyelik yok.
+- **Araçla ya da toplu taşımayla:** toplu taşıma süreleri otobüs, metrobüs, metro, tramvay, Marmaray ve vapur tarifelerinden
+  hesaplanır; yürüme, bekleme ve aktarma dahildir.
 - **Mekan türü:** kafe ya da restoran seçince semtler o türün bolluğuna göre yeniden sıralanır.
 
-> Sınırlar: 2-5 kişi, yalnızca İstanbul, araçla ve trafiksiz tahmini süreler.
+> Sınırlar: 2-5 kişi, yalnızca İstanbul, tahmini süreler. Araç süreleri trafiksizdir; toplu taşıma hafta içi akşamı içindir,
+> minibüs ve dolmuşu içermez.
 
 ## Çalıştır
 
@@ -26,20 +29,43 @@ bilgisayarında `.data` klasöründeki gömülü Postgres'te ([PGlite](https://p
 | `npm run lint` | Kod denetimi |
 | `npm run build` | Yayın derlemesi |
 | `npm run data` | Semt ve mekân verisini OpenStreetMap'ten yeniden hazırlar (tazelemek için önce `.cache` klasörünü sil) |
+| `npm run transit` | Toplu taşıma süre tablosunu yeniden hesaplar (tazelemek için önce `.cache/transit` klasörünü sil). `npm run data` sonrasında da çalıştır |
 
 ## Nasıl karar veriyor?
 
 1. OpenStreetMap'teki 9.258 kafe ve restorandan, çevresinde yeterince mekân olan 77 buluşma bölgesi çıkarılır.
-2. OSRM, her kişiden her bölgeye yol süresini tek istekte hesaplar.
+2. Her kişiden her bölgeye yol süresi bulunur: araç için OSRM'den, toplu taşıma için hazır tablodan.
 3. **En uzun yolu en kısa yapan** bölge öne geçer; yakın sonuçlarda ortalama süreye bakılır. Mekânı bol semtler en çok
    3 dakikalık bir avantaj alır. Tür seçildiyse o türden en az 5 mekânı olmayan semt önerilmez.
 4. Birbirine en az 2,5 km uzak üç öneri gösterilir.
 
 Kurallar [`src/lib/rank.ts`](src/lib/rank.ts) içinde.
 
+## Toplu taşıma süreleri
+
+Ücretsiz bir servis İstanbul'u yeterince kapsamadığı için süreler önceden hesaplanır ve uygulamayla birlikte gelir:
+yaklaşık 550 metrelik 10.449 kareden 77 bölgeye. Çalışırken dış servise istek gitmez, sonuç anında çıkar.
+
+- [`scripts/fetch-transit.mjs`](scripts/fetch-transit.mjs) tarifeleri indirir. İETT'nin CSV dosyası Excel'in satır
+  sınırında kesilmiş ve seferlerin yalnızca %14'ünü içeriyor; tam veri ZIP dosyasından alınır.
+- [`scripts/build-transit.mjs`](scripts/build-transit.mjs) hafta içi 22.103 akşam seferini tersten tarayarak "19:00-20:00
+  arasında orada olmak için en geç ne zaman çıkmalıyım?" sorusunu yanıtlar ve ortancayı yazar.
+- Bir yolu adım adım görmek için: `node scripts/build-transit.mjs --yol 40.9905,29.029 "Taksim|Beyoğlu"`
+
+| Kaynak | Güncellik |
+|---|---|
+| İETT otobüs ve metrobüs | Mart 2026 tarifesi |
+| Metro ve tramvay | Metro İstanbul servisi, 30 Aralık 2026 akşamı |
+| Marmaray ve vapur | 2024'te biten eski dosya; saatler değişmiş olabilir |
+| M11, T6, Tünel | İstasyonlar İBB'den, hız ve aralık yaklaşık değer |
+
+M7'nin Mecidiyeköy-Çağlayan arası onarım nedeniyle kapalı; yerine ring otobüsü hesaba katıldı. Hat açılınca tabloyu
+yeniden hesapla.
+
 ## Gizlilik
 
-- Konumlar yaklaşık 100 metreye yuvarlanıp, isimsiz olarak, yol sürelerini hesaplayan OSRM sunucusuna gönderilir.
+- Konumlar yaklaşık 100 metreye yuvarlanıp, isimsiz olarak, yol sürelerini hesaplayan OSRM sunucusuna gönderilir. Toplu taşıma
+  seçildiğinde dışarıya hiçbir konum gitmez.
 - Tek başına kullanımda isimler tarayıcıdan çıkmaz ve hiçbir şey veritabanına yazılmaz.
 - Grup buluşmasında ad, yuvarlanmış konum, oylar ve uygun zamanlar veritabanında tutulur. Linki açanlar adı ve semti görür, konumu
   yaklaşık 1 km hassasiyetle görür.
@@ -60,4 +86,8 @@ kurup adresini `OSRM_URL` ortam değişkenine yaz (bkz. [`.env.example`](.env.ex
 ## Kaynaklar
 
 Harita verisi © [OpenStreetMap](https://www.openstreetmap.org/copyright) katkıcıları (ODbL). Harita görünümü
-[OpenFreeMap](https://openfreemap.org), yol süreleri [OSRM](https://project-osrm.org).
+[OpenFreeMap](https://openfreemap.org), araç süreleri [OSRM](https://project-osrm.org).
+
+Toplu taşıma tarifeleri [İBB Açık Veri Portalı](https://data.ibb.gov.tr/dataset/iett-gtfs-verisi) ve Metro İstanbul,
+[İBB Açık Veri Lisansı](https://data.ibb.gov.tr/license) ile. Atıf 4.0 Uluslararası (CC BY 4.0) kapsamında lisanslanan
+kamu sektörü bilgilerini içerir.

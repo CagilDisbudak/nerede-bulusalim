@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import type { Meeting, Point } from "@/lib/types";
-import { KindPicker } from "./KindPicker";
+import type { Kind, Meeting, Mode, Point } from "@/lib/types";
+import { NoArea, Sources } from "./Notes";
 import { COLORS, type Person } from "./people";
 import { fromPoint, fromSearch, locateMe, OUTSIDE, type Spot } from "./place";
+import { KindPicker, ModePicker } from "./Pickers";
 import { PlaceSearch } from "./PlaceSearch";
 import { Results } from "./Results";
 import { Stage } from "./Stage";
@@ -150,6 +151,12 @@ export function Group({ id }: { id: string | null }) {
       await call(`/${id}/person?slot=${slot}`, "DELETE", key);
       if (slot === me?.slot) writeKey(id!, null);
     });
+  };
+
+  /** Herkes için ortak seçim: ulaşım ya da mekan türü. */
+  const decide = (what: "mode" | "kind", choice: { mode: Mode } | { kind: Kind }) => {
+    setSelected(0);
+    void act(() => call(`/${id}/${what}`, "PUT", key, choice));
   };
 
   const submit = () => {
@@ -328,14 +335,10 @@ export function Group({ id }: { id: string | null }) {
           <>
             <h2>Nerede?</h2>
             {me && (
-              <KindPicker
-                value={meeting.kind}
-                disabled={busy}
-                onChange={(kind) => {
-                  setSelected(0);
-                  void act(() => call(`/${id}/kind`, "PUT", key, { kind }));
-                }}
-              />
+              <>
+                <ModePicker value={meeting.mode} disabled={busy} onChange={(mode) => decide("mode", { mode })} />
+                <KindPicker value={meeting.kind} disabled={busy} onChange={(kind) => decide("kind", { kind })} />
+              </>
             )}
           </>
         )}
@@ -344,22 +347,26 @@ export function Group({ id }: { id: string | null }) {
           {meeting && people.length === 1 && me && <p className="status">Öneriler, bir kişi daha katılınca çıkacak.</p>}
           {meeting?.failed && <p className="note">Yol süreleri şu an alınamıyor. Birkaç saniyede bir yeniden deneniyor.</p>}
           {people.length > 1 && !meeting?.failed && !areas.length && (
-            <p className="note">Herkesin araçla ulaşabildiği bir yer bulunamadı. Adalar gibi araç girmeyen bir konum olabilir.</p>
+            <NoArea mode={meeting!.mode} />
           )}
           {areas.length > 0 && (
-            <Results
-              areas={areas}
-              kind={meeting!.kind}
-              people={pins.filter((p) => p.id !== DRAFT)}
-              selected={Math.min(selected, areas.length - 1)}
-              onSelect={setSelected}
-              votes={{
-                of: people.map((p) => p.vote),
-                mine: me ? me.vote : undefined,
-                busy,
-                cast: (area) => void act(() => call(`/${id}/vote`, "PUT", key, { area })),
-              }}
-            />
+            <>
+              <Results
+                areas={areas}
+                kind={meeting!.kind}
+                mode={meeting!.mode}
+                people={pins.filter((p) => p.id !== DRAFT)}
+                selected={Math.min(selected, areas.length - 1)}
+                onSelect={setSelected}
+                votes={{
+                  of: people.map((p) => p.vote),
+                  mine: me ? me.vote : undefined,
+                  busy,
+                  cast: (area) => void act(() => call(`/${id}/vote`, "PUT", key, { area })),
+                }}
+              />
+              <Sources mode={meeting!.mode} />
+            </>
           )}
         </div>
       </section>
