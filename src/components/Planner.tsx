@@ -3,20 +3,24 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { CITIES, type City } from "@/lib/cities";
+import { areaKey, titleOf } from "@/lib/rank";
+import { pack } from "@/lib/share";
 import { type Kind, MAX_PEOPLE, MIN_PEOPLE, type Mode, type Point, type RankedArea } from "@/lib/types";
+import { askAreas, type Found } from "./ask";
 import { useCity } from "./city";
+import { blank, type Row, START, useRows } from "./list";
 import { NoArea, Sources } from "./Notes";
 import { Headline } from "./Headline";
-import { COLORS, initialOf, nameOf, type Person } from "./people";
-import { fromPoint, fromSearch, loadPlaces, locateMe, outside } from "./place";
+import { COLORS, initialOf, nameOf } from "./people";
+import { fromPoint, fromSearch, loadPlaces, locateMe, outside, type Spot } from "./place";
 import { KindPicker, ModePicker } from "./Pickers";
 import { PlaceSearch } from "./PlaceSearch";
 import { Results, Waiting } from "./Results";
+import { ShareLinks } from "./ShareLinks";
 import { Stage } from "./Stage";
 
-type Answer = { key: string; areas: RankedArea[]; people: number[]; error?: string };
+type Answer = Found & { key: string; people: number[] };
 
-const blank = (id: number, color: string, mode: Mode = "car"): Person => ({ id, name: "", color, mode, place: null });
 const EXAMPLE_NAMES = ["Ayşe", "Mehmet", "Can"];
 const EXAMPLE: Record<City, [string, Mode][]> = {
   istanbul: [["Kadıköy", "transit"], ["Beylikdüzü", "car"], ["Şişli", "transit"]],
@@ -26,7 +30,7 @@ const EXAMPLE: Record<City, [string, Mode][]> = {
 
 export function Planner() {
   const [city, setCity] = useCity();
-  const [list, setPeople] = useState<Person[]>([blank(1, COLORS[0]), blank(2, COLORS[1])]);
+  const [list, setPeople] = useRows();
   const [picking, setPicking] = useState<number | null>(null); // haritadan yeri seçilen kişi
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [selected, setSelected] = useState(0);
@@ -34,12 +38,7 @@ export function Planner() {
   const [retry, setRetry] = useState(0);
   const [note, setNote] = useState("");
 
-  // Başka şehirde seçilen yerler saklı kalır, o şehre dönülünce yine görünür.
-  const people = list.map((p): Person => ({
-    ...p,
-    place: p.place?.city === city ? p.place : null,
-    mode: CITIES[city].transit ? p.mode : "car",
-  }));
+  const people = list.map(({ places, mode, ...p }) => ({ ...p, place: places[city] ?? null, mode: CITIES[city].transit ? mode : ("car" as const) }));
   const located = people.filter((p) => p.place);
   const ready = located.length >= MIN_PEOPLE;
   const key = ready ? located.map((p) => `${p.id}:${p.place!.lat.toFixed(3)},${p.place!.lon.toFixed(3)},${p.mode}`).join(";") : "";
@@ -51,40 +50,29 @@ export function Planner() {
     const rows = key.split(";").map((row) => {
       const [id, at] = row.split(":");
       const [lat, lon, mode] = at.split(",");
-      return { id: Number(id), lat: Number(lat), lon: Number(lon), mode };
+      return { id: Number(id), lat: Number(lat), lon: Number(lon), mode: mode as Mode };
     });
-    const done = (part: Pick<Answer, "areas" | "error">) => {
+    const done = (part: Found) => {
       if (stop.signal.aborted) return;
       setAnswer({ key: `${key}#${kind}#${retry}`, people: rows.map((r) => r.id), ...part });
       setSelected(0);
     };
-    const timer = setTimeout(async () => {
-      try {
-        const res = await fetch("/api/areas", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ kind, people: rows.map(({ lat, lon, mode }) => ({ lat, lon, mode })) }), // isimler gönderilmez
-          signal: stop.signal,
-        });
-        const body = await res.json();
-        done(res.ok ? { areas: body.areas } : { areas: [], error: body.error });
-      } catch {
-        done({ areas: [], error: "Bağlantı kurulamadı. İnternetini kontrol edip tekrar dene." });
-      }
-    }, 350);
+    const timer = setTimeout(() => void askAreas(rows, kind, stop.signal).then(done), 350);
     return () => {
       clearTimeout(timer);
       stop.abort();
     };
   }, [key, kind, retry]);
 
-  const update = (id: number, change: Partial<Person>) =>
+  const update = (id: number, change: Partial<Row>) =>
     setPeople((list) => list.map((p) => (p.id === id ? { ...p, ...change } : p)));
+  const settle = (id: number, place: Spot) =>
+    setPeople((list) => list.map((p) => (p.id === id ? { ...p, places: { ...p.places, [place.city]: place } } : p)));
 
   const placeAt = async (id: number, point: Point) => {
     const place = await fromPoint(city, point).catch(() => null);
     setNote(place ? "" : outside(city));
-    if (place) update(id, { place });
+    if (place) settle(id, place);
   };
 
   const locate = (id: number) => {
@@ -102,12 +90,20 @@ export function Planner() {
     setPicking(null);
     const places = await loadPlaces(city).catch(() => null);
     if (!places) return setNote("Bağlantı kurulamadı. İnternetini kontrol edip tekrar dene.");
-    setPeople(
+    // Kişinin yazdığı adlar ve öbür şehirlerdeki yerler kalır.
+    setPeople((rows) =>
       EXAMPLE[city].map(([semt, mode], i) => {
         const p = places.find((x) => x.name === semt && x.district === semt)!;
-        return { id: i + 1, name: EXAMPLE_NAMES[i], color: COLORS[i], mode, place: fromSearch(city, p) };
-      }),
+        const row = rows[i] ?? blank(i + 1, COLORS[i]);
+        return { ...row, id: i + 1, color: COLORS[i], name: row.name || EXAMPLE_NAMES[i], mode, places: { ...row.places, [city]: fromSearch(city, p) } };
+      }).concat(rows.slice(3).map((row, i) => ({ ...row, color: COLORS[i + 3] }))),
     );
+  };
+
+  /** Linke tam nokta değil semt merkezi yazılır. */
+  const linkTo = (area: RankedArea) => {
+    const guests = people.flatMap((p) => (p.place ? [{ ...p.place.semt, name: p.name.trim(), mode: p.mode }] : []));
+    return `${window.location.origin}/oneri#${pack({ city, kind, area: areaKey(area), people: guests })}`;
   };
 
   const pickingIndex = people.findIndex((p) => p.id === picking);
@@ -162,7 +158,7 @@ export function Planner() {
                   label={p.place?.label ?? null}
                   onPick={(x) => {
                     setNote("");
-                    update(p.id, { place: fromSearch(city, x) });
+                    settle(p.id, fromSearch(city, x));
                   }}
                   onLocate={() => locate(p.id)}
                   onUseMap={() => {
@@ -201,7 +197,22 @@ export function Planner() {
               Örnekle dene
             </button>
           )}
-          {located.length > 0 && <Link href="/b/yeni">Grup linki oluştur</Link>}
+          {located.length > 0 && (
+            <>
+              <Link href="/b/yeni">Grup linki oluştur</Link>
+              <button
+                type="button"
+                className="clear"
+                onClick={() => {
+                  setPeople(START);
+                  setPicking(null);
+                  setNote("");
+                }}
+              >
+                Temizle
+              </button>
+            </>
+          )}
         </div>
         {!located.length && (
           <p className="invite">
@@ -233,6 +244,12 @@ export function Planner() {
                 people={current!.people.map((id) => people.find((p) => p.id === id)!)}
                 selected={selected}
                 onSelect={setSelected}
+                share={(area) => (
+                  <>
+                    <ShareLinks soft text={`Burada buluşalım mı? ${titleOf(area, areas)}:`} link={linkTo(area)} />
+                    <p className="fine plain">Linki açanlar adları ve semtleri görür, tam konumu görmez.</p>
+                  </>
+                )}
               />
               <Sources city={city} modes={people.filter((p) => p.place).map((p) => p.mode)} />
             </>

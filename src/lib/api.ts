@@ -4,14 +4,14 @@ import { NoDatabase } from "./db";
 import { placeIn } from "./geo";
 import type { Entry } from "./meetings";
 import { travelTable } from "./osrm";
-import { rankAreas } from "./rank";
+import { areaKey, rankAreas } from "./rank";
 import { transitOf } from "./transit";
 import { type Kind, KINDS, MAX_DAYS_AHEAD, type Mode, MODES, type Point, type RankedArea, type Traveller } from "./types";
 
 export const fail = (status: number, error: string) => Response.json({ error }, { status });
 
-/** Süreler kişinin geliş biçimine göre bulunur; toplu taşımayla gelenin konumu dış servise gitmez. */
-export async function rankFor(city: City, people: Traveller[], kind: Kind): Promise<RankedArea[]> {
+/** Süreler kişinin geliş biçimine göre bulunur; toplu taşımayla gelenin konumu dış servise gitmez. only: yalnızca bu semt. */
+export async function rankFor(city: City, people: Traveller[], kind: Kind, only?: string): Promise<RankedArea[]> {
   const all = AREAS[city];
   const drivers = people.filter((p) => p.mode === "car");
   const [byCar, transit] = await Promise.all([
@@ -19,7 +19,9 @@ export async function rankFor(city: City, people: Traveller[], kind: Kind): Prom
     drivers.length < people.length ? transitOf(city) : null,
   ]);
   const table = people.map((p) => (p.mode === "car" ? byCar[drivers.indexOf(p)] : all.map((a) => transit!.seconds(p, a))));
-  return rankAreas(all, table, kind).map((area) => ({
+  const asked = all.findIndex((a) => areaKey(a) === only);
+  const ranked = only === undefined ? rankAreas(all, table, kind) : asked < 0 ? [] : rankAreas([all[asked]], table.map((row) => [row[asked]]), kind);
+  return ranked.map((area) => ({
     ...area,
     rides: people.map((p) => (p.mode === "car" ? null : transit!.rides(p, area))),
   }));

@@ -22,8 +22,10 @@ export async function POST(request: Request) {
   const city = cityOf(people[0])!;
   if (people.some((p) => cityOf(p) !== city)) return fail(400, "Herkes aynı şehirde olmalı.");
   if (!kind) return fail(400, "Geçersiz mekan türü.");
+  const only = body.only;
+  if (only !== undefined && typeof only !== "string") return fail(400, "Geçersiz semt.");
   try {
-    return Response.json({ areas: await rankFor(city, people, kind) });
+    return Response.json({ areas: await rankFor(city, people, kind, only) });
   } catch (error) {
     console.error("areas:", error);
     return fail(503, "Yol süreleri şu an alınamıyor. Birkaç saniye sonra tekrar dene.");

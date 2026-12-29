@@ -116,6 +116,7 @@ h2 { margin: 28px 0 6px; font: 800 36px/1 var(--font-sign), sans-serif; }
 
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 10px 0 12px; }
 .actions a { padding: 10px 4px; color: var(--accent); font-weight: 700; text-underline-offset: 4px; }
+.actions .clear { min-height: 44px; padding: 0 4px; background: none; color: var(--quiet); }
 .invite { color: var(--quiet); text-wrap: pretty; }
 .invite a { color: var(--accent); font-weight: 700; }
 .share { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
@@ -145,7 +146,10 @@ h2 { margin: 28px 0 6px; font: 800 36px/1 var(--font-sign), sans-serif; }
 .number, .area-pin { min-width: 32px; height: 32px; border-radius: 16px; border: 2px solid var(--accent); background: var(--paper); color: var(--accent); font: 700 16px/28px var(--font-text), sans-serif; text-align: center; }
 .number { width: 32px; align-self: center; }
 .on .number { border-color: var(--erguvan); background: var(--erguvan); color: #fff; }
-.area-name { font: 800 32px/1.1 var(--font-sign), sans-serif; }
+/* Tek öneride sıra numarası anlamsız */
+.results > li:only-child .pick { grid-template-columns: 0 auto 1fr auto; width: calc(100% + 8px); margin-left: -8px; }
+.results > li:only-child .number { display: none; }
+.area-name { grid-column: 2; font: 800 32px/1.1 var(--font-sign), sans-serif; }
 .on .area-name { font-size: 46px; line-height: 1; color: var(--accent); }
 .district { grid-column: 3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--quiet); }
 .gap { grid-column: 4; color: var(--quiet); font-size: 15px; }
@@ -163,6 +167,7 @@ h2 { margin: 28px 0 6px; font: 800 36px/1 var(--font-sign), sans-serif; }
 @keyframes wait { to { opacity: 0.45; } }
 .vote { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 10px; color: var(--quiet); }
 .venues { margin-top: 14px; }
+.venues .share { margin: 10px 0 8px; }
 .venues > p { color: var(--quiet); text-wrap: pretty; }
 .venues dl { margin: 2px 0 14px; }
 .venues dl > div { display: grid; grid-template-columns: 84px 1fr; gap: 10px; }

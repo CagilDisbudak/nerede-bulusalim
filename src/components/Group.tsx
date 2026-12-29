@@ -15,6 +15,7 @@ import { fromPoint, fromSearch, locateMe, outside, type Spot } from "./place";
 import { KindPicker, MODE_LABELS, ModeIcon, ModePicker } from "./Pickers";
 import { PlaceSearch } from "./PlaceSearch";
 import { Results } from "./Results";
+import { ShareLinks } from "./ShareLinks";
 import { Stage } from "./Stage";
 import { Times } from "./Times";
 
@@ -74,7 +75,6 @@ export function Group({ id }: { id: string | null }) {
   const [chosen, setSelected] = useState<number | null>(null); // null: karar, yoksa ilk öneri açık durur
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
-  const [copied, setCopied] = useState(false);
   const turn = useRef(0); // geç gelen eski yanıt yenisinin üstüne yazmasın
 
   const refresh = useCallback(async () => {
@@ -175,16 +175,6 @@ export function Group({ id }: { id: string | null }) {
     if (!shownName.trim()) return setNote("Adını yaz, arkadaşların seni tanısın.");
     if (!spot) return setNote("Nereden geleceğini ekle.");
     void save(shownName, spot);
-  };
-
-  const share = async () => {
-    try {
-      await navigator.clipboard.writeText(window.location.href);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2500);
-    } catch {
-      setNote("Link kopyalanamadı. Adres çubuğundan kopyalayabilirsin.");
-    }
   };
 
   const pins: Person[] = people.map((p) => ({
@@ -291,21 +281,7 @@ export function Group({ id }: { id: string | null }) {
 
         {id && decision && <Decided id={id} decision={decision} />}
 
-        {id && me && (
-          <div className="share">
-            <a
-              className="go"
-              href={`https://wa.me/?text=${encodeURIComponent(`Nerede buluşalım? Nereden geldiğini ekle: ${typeof window === "undefined" ? "" : window.location.href}`)}`}
-              target="_blank"
-              rel="noreferrer"
-            >
-              WhatsApp’ta paylaş
-            </a>
-            <button type="button" onClick={share}>
-              {copied ? "Kopyalandı" : "Linki kopyala"}
-            </button>
-          </div>
-        )}
+        {id && me && <ShareLinks text="Nerede buluşalım? Nereden geldiğini ekle:" link={window.location.href} />}
 
         {id && !meeting && !offline && <p className="status">Buluşma açılıyor…</p>}
 

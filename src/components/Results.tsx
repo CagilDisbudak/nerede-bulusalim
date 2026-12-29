@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { areaKey, countOf } from "@/lib/rank";
 import type { Kind, RankedArea, Ride, VenueKind } from "@/lib/types";
 import { lineStyle } from "./lines";
@@ -19,6 +20,8 @@ type Props = {
   selected: number;
   onSelect: (i: number) => void;
   votes?: Votes;
+  /** Açık önerinin altında paylaşma düğmeleri. */
+  share?: (area: RankedArea) => ReactNode;
 };
 
 const KIND_TEXT: Record<Kind, string> = { all: "kafe ve restoran", cafe: "kafe", restaurant: "restoran", bar: "bar", park: "park", cinema: "sinema" };
@@ -55,7 +58,7 @@ export const Waiting = ({ people }: { people: Person[] }) => (
   </div>
 );
 
-export function Results({ areas, people, kind, selected, onSelect, votes }: Props) {
+export function Results({ areas, people, kind, selected, onSelect, votes, share }: Props) {
   // Herkes toplu taşımayla geliyorsa yol tarifi de öyle açılır; karışıksa seçim haritada yapılır.
   const by = people.every((p) => p.mode === "transit") ? "&travelmode=transit" : "";
   const directions = (lat: number, lon: number) =>
@@ -145,6 +148,7 @@ export function Results({ areas, people, kind, selected, onSelect, votes }: Prop
                 <a className="go" href={directions(a.lat, a.lon)} target="_blank" rel="noreferrer">
                   {a.name} için yol tarifi al
                 </a>
+                {share?.(a)}
               </div>
             )}
           </li>

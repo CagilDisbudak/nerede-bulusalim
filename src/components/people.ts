@@ -1,7 +1,7 @@
-import type { Mode } from "@/lib/types";
-import type { Spot } from "./place";
+import type { Mode, Point } from "@/lib/types";
+import type { City } from "@/lib/cities";
 
-export type Person = { id: number; name: string; color: string; mode: Mode; place: Spot | null };
+export type Person = { id: number; name: string; color: string; mode: Mode; place: (Point & { label: string; city: City }) | null };
 
 /** Değerleri globals.css'te; koyu temada açılırlar. */
 export const COLORS = [1, 2, 3, 4, 5].map((n) => `var(--person-${n})`);
