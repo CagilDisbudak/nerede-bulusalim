@@ -1,4 +1,4 @@
-import { fail, parsePoint, rankFor } from "@/lib/api";
+import { fail, parseKind, parsePoint, rankFor } from "@/lib/api";
 import { MAX_PEOPLE, MIN_PEOPLE, type Point } from "@/lib/types";
 
 function parsePeople(body: unknown): Point[] | null {
@@ -14,10 +14,13 @@ function parsePeople(body: unknown): Point[] | null {
 }
 
 export async function POST(request: Request) {
-  const people = parsePeople(await request.json().catch(() => null));
+  const body = await request.json().catch(() => null);
+  const people = parsePeople(body);
+  const kind = parseKind(body?.kind ?? "all");
   if (!people) return fail(400, `İstanbul içinde ${MIN_PEOPLE}-${MAX_PEOPLE} konum gerekli.`);
+  if (!kind) return fail(400, "Geçersiz mekan türü.");
   try {
-    return Response.json({ areas: await rankFor(people) });
+    return Response.json({ areas: await rankFor(people, kind) });
   } catch (error) {
     console.error("areas:", error);
     return fail(503, "Yol süreleri şu an alınamıyor. Birkaç saniye sonra tekrar dene.");

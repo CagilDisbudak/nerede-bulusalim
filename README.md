@@ -4,7 +4,9 @@ Arkadaşlarının geldiği yerleri ekle, İstanbul'da **yolu en adil paylaştır
 çoğu zaman yanlıştır, çünkü arada köprü, deniz ve otoyol var. Bu uygulama gerçek yol sürelerini karşılaştırır.
 
 - **Tek başına:** herkesin yerini sen gir, sonucu hemen gör.
-- **Grup linkiyle:** linki WhatsApp'tan gönder, herkes kendi yerini girsin, sonra semt için oy verin. Üyelik yok.
+- **Grup linkiyle:** linki WhatsApp'tan gönder, herkes kendi yerini girsin, gün ve saat önersin,
+  sonra zamanı ve semti birlikte seçin. Üyelik yok.
+- **Mekan türü:** kafe ya da restoran seçince semtler o türün bolluğuna göre yeniden sıralanır.
 
 > Sınırlar: 2-5 kişi, yalnızca İstanbul, araçla ve trafiksiz tahmini süreler.
 
@@ -30,7 +32,7 @@ bilgisayarında `.data` klasöründeki gömülü Postgres'te ([PGlite](https://p
 1. OpenStreetMap'teki 9.258 kafe ve restorandan, çevresinde yeterince mekân olan 77 buluşma bölgesi çıkarılır.
 2. OSRM, her kişiden her bölgeye yol süresini tek istekte hesaplar.
 3. **En uzun yolu en kısa yapan** bölge öne geçer; yakın sonuçlarda ortalama süreye bakılır. Mekânı bol semtler en çok
-   3 dakikalık bir avantaj alır.
+   3 dakikalık bir avantaj alır. Tür seçildiyse o türden en az 5 mekânı olmayan semt önerilmez.
 4. Birbirine en az 2,5 km uzak üç öneri gösterilir.
 
 Kurallar [`src/lib/rank.ts`](src/lib/rank.ts) içinde.
@@ -39,9 +41,9 @@ Kurallar [`src/lib/rank.ts`](src/lib/rank.ts) içinde.
 
 - Konumlar yaklaşık 100 metreye yuvarlanıp, isimsiz olarak, yol sürelerini hesaplayan OSRM sunucusuna gönderilir.
 - Tek başına kullanımda isimler tarayıcıdan çıkmaz ve hiçbir şey veritabanına yazılmaz.
-- Grup buluşmasında ad, yuvarlanmış konum ve oy veritabanında tutulur. Linki açanlar adı ve semti görür, konumu
+- Grup buluşmasında ad, yuvarlanmış konum, oylar ve uygun zamanlar veritabanında tutulur. Linki açanlar adı ve semti görür, konumu
   yaklaşık 1 km hassasiyetle görür.
-- Buluşma 7 gün sonra kapanır. Kayıtları, bundan sonra kurulan ilk buluşmada silinir.
+- Buluşma 7 gün sonra, daha ileri bir zaman seçildiyse o zamandan bir gün sonra kapanır. Kayıtları, bundan sonra kurulan ilk buluşmada silinir.
 - Herkesin düzenleme anahtarı yalnızca kendi tarayıcısında durur; sunucu anahtarın özetini saklar.
 
 ## Vercel'e yükleme

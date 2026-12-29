@@ -3,12 +3,12 @@ import places from "@/data/places.json";
 import type { Db } from "./db";
 import { nearest } from "./geo";
 import { areaKey } from "./rank";
-import { MAX_PEOPLE, MIN_PEOPLE, type Meeting, type Point, type RankedArea } from "./types";
+import { type Kind, MAX_PEOPLE, MAX_TIMES, type Meeting, MIN_PEOPLE, type Point, type RankedArea } from "./types";
 
 export const DAYS = 7;
 export type Entry = Point & { name: string };
 type Row = Entry & { slot: number; key_hash: string; owner: boolean; vote: string | null };
-type Rank = (people: Point[]) => Promise<RankedArea[]>;
+type Rank = (people: Point[], kind: Kind) => Promise<RankedArea[]>;
 
 const hash = (key: string) => createHash("sha256").update(key).digest("hex");
 const token = (bytes: number) => randomBytes(bytes).toString("base64url");
@@ -40,8 +40,8 @@ async function addPerson(db: Db, id: string, me: Entry, owner: boolean): Promise
 }
 
 async function alive(db: Db, id: string) {
-  const { rows } = await db.query<{ ranked_for: string | null; ranked: RankedArea[] | null }>(
-    "SELECT ranked_for, ranked FROM meetings WHERE id = $1 AND expires_at > now()",
+  const { rows } = await db.query<{ ranked_for: string | null; ranked: RankedArea[] | null; kind: Kind }>(
+    "SELECT ranked_for, ranked, kind FROM meetings WHERE id = $1 AND expires_at > now()",
     [id],
   );
   return rows[0];
@@ -81,20 +81,62 @@ export async function vote(db: Db, id: string, key: string, area: string | null)
   return rows.length > 0;
 }
 
+/** Mekan türü herkes için ortaktır; buluşmadaki herkes değiştirebilir. */
+export async function setKind(db: Db, id: string, key: string, kind: Kind) {
+  const { rows } = await db.query(
+    `UPDATE meetings SET kind = $3 WHERE id = $1 AND expires_at > now()
+       AND EXISTS (SELECT 1 FROM people WHERE meeting_id = $1 AND key_hash = $2) RETURNING id`,
+    [id, hash(key), kind],
+  );
+  return rows.length > 0;
+}
+
+/** Zamana "uyar" der (yeni zamansa önerir) ya da vazgeçer. Buluşma, seçilen zamandan bir gün sonrasına dek açık kalır. */
+export async function setTime(db: Db, id: string, key: string, at: Date, fits: boolean) {
+  const { rows } = await db.query<{ slot: number }>(
+    `SELECT p.slot FROM people p JOIN meetings m ON m.id = p.meeting_id
+     WHERE p.meeting_id = $1 AND p.key_hash = $2 AND m.expires_at > now()`,
+    [id, hash(key)],
+  );
+  if (!rows.length) return "denied" as const;
+  const args = [id, rows[0].slot, at.toISOString()];
+  if (!fits) {
+    await db.query("DELETE FROM time_votes WHERE meeting_id = $1 AND slot = $2 AND at = $3", args);
+    return "ok" as const;
+  }
+  const added = await db.query(
+    `INSERT INTO time_votes (meeting_id, slot, at)
+     SELECT $1, $2, $3 WHERE (SELECT count(DISTINCT at) FROM time_votes
+       WHERE meeting_id = $1 AND at > now() AND at <> $3::timestamptz) < ${MAX_TIMES}
+     ON CONFLICT (meeting_id, at, slot) DO UPDATE SET slot = EXCLUDED.slot RETURNING slot`,
+    args,
+  );
+  if (!added.rows.length) return "full" as const;
+  await db.query("UPDATE meetings SET expires_at = greatest(expires_at, $2::timestamptz + interval '1 day') WHERE id = $1", [id, args[2]]);
+  return "ok" as const;
+}
+
 export async function viewMeeting(db: Db, id: string, key: string | null, rank: Rank): Promise<Meeting | null> {
   const meeting = await alive(db, id);
   if (!meeting) return null;
-  const { rows } = await db.query<Row>("SELECT * FROM people WHERE meeting_id = $1 ORDER BY slot", [id]);
+  const [{ rows }, times] = await Promise.all([
+    db.query<Row>("SELECT * FROM people WHERE meeting_id = $1 ORDER BY slot", [id]),
+    db.query<{ at: Date; slots: number[]; over: boolean }>(
+      `SELECT at, at <= now() AS over, array_agg(slot::int ORDER BY slot) AS slots FROM time_votes
+       WHERE meeting_id = $1 AND at > now() - interval '1 day' GROUP BY at ORDER BY at`,
+      [id],
+    ),
+  ]);
 
   let areas: RankedArea[] = [];
   let failed = false;
   if (rows.length >= MIN_PEOPLE) {
-    // Yol servisine yalnızca biri yer değiştirince gidilir; sonuç buluşmayla saklanır.
-    const key = rows.map((p) => `${p.lat},${p.lon}`).join(";");
+    // Yalnızca biri yer değiştirince ya da mekan türü değişince yeniden sıralanır; sonuç buluşmayla saklanır.
+    const key = `${meeting.kind};${rows.map((p) => `${p.lat},${p.lon}`).join(";")}`;
     if (meeting.ranked_for === key && meeting.ranked) areas = meeting.ranked;
     else {
       try {
-        areas = await rank(rows.map(({ lat, lon }) => ({ lat, lon })));
+        areas = await rank(rows.map(({ lat, lon }) => ({ lat, lon })), meeting.kind);
         await db.query("UPDATE meetings SET ranked_for = $2, ranked = $3::jsonb WHERE id = $1", [id, key, JSON.stringify(areas)]);
       } catch (error) {
         console.error("buluşma sıralaması:", error);
@@ -109,7 +151,9 @@ export async function viewMeeting(db: Db, id: string, key: string | null, rank: 
   return {
     me: me ? { slot: me.slot, owner: me.owner } : null,
     failed,
+    kind: meeting.kind,
     areas,
+    times: times.rows.map((t) => ({ at: t.at.toISOString(), slots: t.slots, over: t.over })),
     people: rows.map((p) => ({
       slot: p.slot,
       name: p.name,

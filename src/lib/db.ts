@@ -12,6 +12,7 @@ export const SCHEMA = `
     ranked_for text,
     ranked jsonb
   );
+  ALTER TABLE meetings ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'all';
   CREATE TABLE IF NOT EXISTS people (
     meeting_id text NOT NULL REFERENCES meetings ON DELETE CASCADE,
     slot smallint NOT NULL CHECK (slot BETWEEN 0 AND 4),
@@ -23,6 +24,14 @@ export const SCHEMA = `
     vote text,
     PRIMARY KEY (meeting_id, slot),
     UNIQUE (meeting_id, key_hash)
+  );
+  -- Bir zaman, ona "uyar" diyen en az bir kişi oldukça öneridir; ayrı bir öneri tablosu yok.
+  CREATE TABLE IF NOT EXISTS time_votes (
+    meeting_id text NOT NULL,
+    slot smallint NOT NULL,
+    at timestamptz NOT NULL,
+    PRIMARY KEY (meeting_id, at, slot),
+    FOREIGN KEY (meeting_id, slot) REFERENCES people ON DELETE CASCADE
   );
 `;
 

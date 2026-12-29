@@ -1,13 +1,14 @@
 import { PGlite } from "@electric-sql/pglite";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Db, SCHEMA } from "./db";
-import { createMeeting, removePerson, saveMe, viewMeeting, vote } from "./meetings";
+import { parseTime } from "./api";
+import { createMeeting, removePerson, saveMe, setKind, setTime, viewMeeting, vote } from "./meetings";
 import { areaKey } from "./rank";
 import type { RankedArea } from "./types";
 
 const ayse = { name: "Ayşe", lat: 40.987, lon: 29.028 };
 const can = { name: "Can", lat: 41.061, lon: 28.987 };
-const area: RankedArea = { name: "Moda", district: "Kadıköy", lat: 40.98, lon: 29.02, count: 20, venues: [], seconds: [300, 900] };
+const area: RankedArea = { name: "Moda", district: "Kadıköy", lat: 40.98, lon: 29.02, count: 20, cafes: 10, venues: [], seconds: [300, 900] };
 const rank = vi.fn(async () => [area]);
 let lite: PGlite;
 let db: Db;
@@ -97,6 +98,58 @@ describe("buluşma", () => {
     expect(await vote(db, id, owner, null)).toBe(false);
     await createMeeting(db, ayse);
     expect((await db.query("SELECT 1 FROM people WHERE meeting_id = $1", [id])).rows).toEqual([]);
+  });
+
+  it("mekan türünü yalnızca katılanlar değiştirir ve sıralama yenilenir", async () => {
+    const { id, guest } = await pair();
+    await viewMeeting(db, id, guest, rank);
+    expect(await setKind(db, id, "yanlış", "cafe")).toBe(false);
+    expect(await setKind(db, id, guest, "cafe")).toBe(true);
+    expect((await viewMeeting(db, id, null, rank))!.kind).toBe("cafe");
+    expect(rank).toHaveBeenCalledTimes(2);
+    expect(rank).toHaveBeenLastCalledWith(expect.any(Array), "cafe");
+  });
+
+  const inDays = (n: number) => new Date(Math.floor(Date.now() / 60_000) * 60_000 + n * 86_400_000);
+
+  it("zaman önerilir, oylanır; kimseye uymayan zaman listeden düşer", async () => {
+    const { id, owner, guest } = await pair();
+    const [late, soon] = [inDays(3), inDays(2)];
+    expect(await setTime(db, id, owner, late, true)).toBe("ok");
+    expect(await setTime(db, id, owner, late, true)).toBe("ok"); // iki kez basmak ikinci oy olmaz
+    expect(await setTime(db, id, guest, late, true)).toBe("ok");
+    expect(await setTime(db, id, guest, soon, true)).toBe("ok");
+    expect(await setTime(db, id, "yanlış", soon, true)).toBe("denied");
+    expect((await viewMeeting(db, id, null, rank))!.times).toEqual([
+      { at: soon.toISOString(), slots: [1], over: false },
+      { at: late.toISOString(), slots: [0, 1], over: false },
+    ]);
+    await setTime(db, id, guest, soon, false);
+    await removePerson(db, id, guest, 1); // ayrılanın oyu da gider
+    expect((await viewMeeting(db, id, null, rank))!.times).toEqual([{ at: late.toISOString(), slots: [0], over: false }]);
+  });
+
+  it("en çok 6 farklı zaman olur, var olan zamana oy vermek serbesttir", async () => {
+    const { id, owner, guest } = await pair();
+    for (let i = 1; i <= 6; i++) expect(await setTime(db, id, owner, inDays(i), true)).toBe("ok");
+    expect(await setTime(db, id, guest, inDays(7), true)).toBe("full");
+    expect(await setTime(db, id, guest, inDays(6), true)).toBe("ok");
+  });
+
+  it("ileri bir tarih seçilince buluşma o tarihten bir gün sonrasına dek açık kalır", async () => {
+    const { id, owner } = await pair();
+    const days = async () =>
+      (await db.query<{ d: number }>("SELECT extract(epoch FROM expires_at - now())::float / 86400 AS d FROM meetings WHERE id = $1", [id])).rows[0].d;
+    await setTime(db, id, owner, inDays(2), true);
+    expect(await days()).toBeCloseTo(7, 1);
+    await setTime(db, id, owner, inDays(20), true);
+    expect(await days()).toBeCloseTo(21, 1);
+  });
+
+  it("geçmiş, çok uzak ve bozuk zamanları kabul etmez", () => {
+    const now = Date.parse("2027-01-01T12:00:00Z");
+    expect(parseTime("2027-01-02T16:30:45Z", now)?.toISOString()).toBe("2027-01-02T16:30:00.000Z");
+    for (const bad of ["2027-01-01T11:59:00Z", "2027-02-15T12:00:00Z", "yarın", 5, null]) expect(parseTime(bad, now)).toBeNull();
   });
 
   it("yol servisi çalışmazsa kişiler yine görünür", async () => {

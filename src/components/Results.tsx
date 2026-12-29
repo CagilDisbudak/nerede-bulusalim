@@ -1,5 +1,5 @@
-import { areaKey } from "@/lib/rank";
-import type { RankedArea } from "@/lib/types";
+import { areaKey, countOf } from "@/lib/rank";
+import type { Kind, RankedArea } from "@/lib/types";
 import { nameOf, type Person } from "./people";
 
 type Votes = {
@@ -10,12 +10,21 @@ type Votes = {
   busy: boolean;
   cast: (area: string | null) => void;
 };
-type Props = { areas: RankedArea[]; people: Person[]; selected: number; onSelect: (i: number) => void; votes?: Votes };
+type Props = {
+  areas: RankedArea[];
+  people: Person[];
+  kind: Kind;
+  selected: number;
+  onSelect: (i: number) => void;
+  votes?: Votes;
+};
+
+const KIND_TEXT: Record<Kind, string> = { all: "kafe ve restoran", cafe: "kafe", restaurant: "restoran" };
 
 const minutes = (s: number) => Math.max(1, Math.round(s / 60));
 const directions = (lat: number, lon: number) => `https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}`;
 
-export function Results({ areas, people, selected, onSelect, votes }: Props) {
+export function Results({ areas, people, kind, selected, onSelect, votes }: Props) {
   const longest = Math.max(...areas.flatMap((a) => a.seconds)); // üç kart aynı ölçeği kullanır
   return (
     <ol className="results">
@@ -62,14 +71,16 @@ export function Results({ areas, people, selected, onSelect, votes }: Props) {
             )}
             {on && (
               <div className="venues">
-                <p>Yürüme mesafesinde {a.count} kafe ve restoran var. Merkeze en yakınları:</p>
+                <p>
+                  Yürüme mesafesinde {countOf(a, kind)} {KIND_TEXT[kind]} var. Merkeze en yakınları:
+                </p>
                 <ul>
-                  {a.venues.slice(0, 6).map((v) => (
+                  {a.venues.filter((v) => kind === "all" || v.kind === kind).slice(0, 6).map((v) => (
                     <li key={`${v.name}${v.lat}`}>
                       <a href={directions(v.lat, v.lon)} target="_blank" rel="noreferrer">
                         {v.name}
                       </a>
-                      <span>{v.kind === "cafe" ? "Kafe" : "Restoran"}</span>
+                      {kind === "all" && <span>{v.kind === "cafe" ? "Kafe" : "Restoran"}</span>}
                     </li>
                   ))}
                 </ul>

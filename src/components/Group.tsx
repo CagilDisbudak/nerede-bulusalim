@@ -4,11 +4,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Meeting, Point } from "@/lib/types";
+import { KindPicker } from "./KindPicker";
 import { COLORS, type Person } from "./people";
 import { fromPoint, fromSearch, locateMe, OUTSIDE, type Spot } from "./place";
 import { PlaceSearch } from "./PlaceSearch";
 import { Results } from "./Results";
 import { Stage } from "./Stage";
+import { Times } from "./Times";
 
 const POLL_MS = 5000;
 const NOBODY: Meeting["people"] = [];
@@ -87,7 +89,7 @@ export function Group({ id }: { id: string | null }) {
     const tick = () => {
       if (!document.hidden) void refresh();
     };
-    const first = setTimeout(tick, 0);
+    const first = setTimeout(refresh, 0); // arka plan sekmesinde de bir kez yüklensin
     const timer = setInterval(tick, POLL_MS);
     document.addEventListener("visibilitychange", tick);
     return () => {
@@ -103,16 +105,18 @@ export function Group({ id }: { id: string | null }) {
   const shownName = name ?? me?.name ?? "";
   const full = !me && people.length >= COLORS.length;
 
-  /** İşi yapar, sonra buluşmayı yeniden okur. */
+  /** İşi yapar, sonra buluşmayı yeniden okur. Başarılıysa true döner. */
   const act = async (work: () => Promise<unknown>) => {
     setBusy(true);
     setNote("");
     try {
       await work();
       await refresh();
+      return true;
     } catch (error) {
       setNote((error as Error).message);
       if (me) setSpot(null); // kaydedilemeyen yer gösterilmesin
+      return false;
     } finally {
       setBusy(false);
     }
@@ -205,7 +209,7 @@ export function Group({ id }: { id: string | null }) {
     return (
       <main className="lost">
         <h1>Bu buluşma artık yok</h1>
-        <p className="lead">Link hatalı olabilir ya da 7 günlük süresi dolmuştur.</p>
+        <p className="lead">Link hatalı olabilir ya da süresi dolmuştur.</p>
         <Link className="go" href="/b/yeni">
           Yeni buluşma kur
         </Link>
@@ -298,7 +302,8 @@ export function Group({ id }: { id: string | null }) {
               </button>
             </div>
             <p className="fine plain">
-              Linki açanlar adını ve geldiğin semti görür, tam konumunu görmez. Buluşma 7 gün sonra kapanır.
+              Linki açanlar adını ve geldiğin semti görür, tam konumunu görmez. Buluşma 7 gün sonra, daha ileri bir
+              zaman seçilirse o günün ertesinde kapanır.
             </p>
           </>
         )}
@@ -307,6 +312,32 @@ export function Group({ id }: { id: string | null }) {
           <p className="note" role="alert">
             {note || offline}
           </p>
+        )}
+
+        {meeting && (me || meeting.times.length > 0) && (
+          <Times
+            times={meeting.times}
+            people={people}
+            mine={me?.slot}
+            busy={busy}
+            onFit={(at, fits) => act(() => call(`/${id}/time`, "PUT", key, { at, fits }))}
+          />
+        )}
+
+        {meeting && people.length > 1 && (
+          <>
+            <h2>Nerede?</h2>
+            {me && (
+              <KindPicker
+                value={meeting.kind}
+                disabled={busy}
+                onChange={(kind) => {
+                  setSelected(0);
+                  void act(() => call(`/${id}/kind`, "PUT", key, { kind }));
+                }}
+              />
+            )}
+          </>
         )}
 
         <div aria-live="polite">
@@ -318,6 +349,7 @@ export function Group({ id }: { id: string | null }) {
           {areas.length > 0 && (
             <Results
               areas={areas}
+              kind={meeting!.kind}
               people={pins.filter((p) => p.id !== DRAFT)}
               selected={Math.min(selected, areas.length - 1)}
               onSelect={setSelected}

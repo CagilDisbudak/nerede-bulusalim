@@ -103,13 +103,17 @@ for (const c of candidates) {
   if (areas.length === MAX_AREAS) break;
   if (areas.some((a) => metres(a, c) < MIN_GAP_M)) continue;
   const spots = near(c, RADIUS_M).sort((a, b) => metres(a, c) - metres(b, c));
+  const cafes = spots.filter((v) => v.kind === "cafe");
+  // Her türden en yakın 6 mekân: hangi tür seçilirse seçilsin listelenecek yer bulunur.
+  const shown = new Set([...cafes.slice(0, 6), ...spots.filter((v) => v.kind !== "cafe").slice(0, 6)]);
   areas.push({
     name: c.name,
     district: c.district,
     lat: c.lat,
     lon: c.lon,
     count: spots.length,
-    venues: spots.slice(0, 12).map(({ name, kind, lat, lon }) => ({ name, kind, lat, lon })),
+    cafes: cafes.length,
+    venues: spots.filter((v) => shown.has(v)).map(({ name, kind, lat, lon }) => ({ name, kind, lat, lon })),
   });
 }
 

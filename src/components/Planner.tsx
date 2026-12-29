@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import places from "@/data/places.json";
-import { MAX_PEOPLE, MIN_PEOPLE, type Point, type RankedArea } from "@/lib/types";
+import { type Kind, MAX_PEOPLE, MIN_PEOPLE, type Point, type RankedArea } from "@/lib/types";
+import { KindPicker } from "./KindPicker";
 import { COLORS, nameOf, type Person } from "./people";
 import { fromPoint, fromSearch, locateMe, OUTSIDE } from "./place";
 import { PlaceSearch } from "./PlaceSearch";
@@ -24,13 +25,14 @@ export function Planner() {
   const [picking, setPicking] = useState<number | null>(null); // haritadan yeri seçilen kişi
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [selected, setSelected] = useState(0);
+  const [kind, setKind] = useState<Kind>("all");
   const [retry, setRetry] = useState(0);
   const [note, setNote] = useState("");
 
   const located = people.filter((p) => p.place);
   const ready = located.length >= MIN_PEOPLE;
   const key = ready ? located.map((p) => `${p.id}:${p.place!.lat.toFixed(3)},${p.place!.lon.toFixed(3)}`).join(";") : "";
-  const current = answer && answer.key === `${key}#${retry}` ? answer : null;
+  const current = answer && answer.key === `${key}#${kind}#${retry}` ? answer : null;
 
   useEffect(() => {
     if (!key) return;
@@ -42,7 +44,7 @@ export function Planner() {
     });
     const done = (part: Pick<Answer, "areas" | "error">) => {
       if (stop.signal.aborted) return;
-      setAnswer({ key: `${key}#${retry}`, people: rows.map((r) => r.id), ...part });
+      setAnswer({ key: `${key}#${kind}#${retry}`, people: rows.map((r) => r.id), ...part });
       setSelected(0);
     };
     const timer = setTimeout(async () => {
@@ -50,7 +52,7 @@ export function Planner() {
         const res = await fetch("/api/areas", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ people: rows.map(({ lat, lon }) => ({ lat, lon })) }), // isimler gönderilmez
+          body: JSON.stringify({ kind, people: rows.map(({ lat, lon }) => ({ lat, lon })) }), // isimler gönderilmez
           signal: stop.signal,
         });
         const body = await res.json();
@@ -63,7 +65,7 @@ export function Planner() {
       clearTimeout(timer);
       stop.abort();
     };
-  }, [key, retry]);
+  }, [key, kind, retry]);
 
   const update = (id: number, change: Partial<Person>) =>
     setPeople((list) => list.map((p) => (p.id === id ? { ...p, ...change } : p)));
@@ -181,6 +183,8 @@ export function Planner() {
         </p>
         {note && <p className="note" role="alert">{note}</p>}
 
+        {ready && <KindPicker value={kind} onChange={setKind} />}
+
         <div aria-live="polite" aria-busy={ready && !current}>
           {ready && !current && <p className="status">Yol süreleri hesaplanıyor…</p>}
           {current?.error && (
@@ -198,6 +202,7 @@ export function Planner() {
             <>
               <Results
                 areas={areas}
+                kind={kind}
                 people={current!.people.map((id) => people.find((p) => p.id === id)!)}
                 selected={selected}
                 onSelect={setSelected}
