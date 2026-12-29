@@ -1,4 +1,4 @@
-import type { Map } from "maplibre-gl";
+import type { Map, StyleSpecification } from "maplibre-gl";
 
 type Property = "background-color" | "fill-color" | "fill-outline-color" | "line-color" | "text-color" | "text-halo-color" | "icon-opacity" | "text-opacity";
 
@@ -33,6 +33,15 @@ const PAINT: [property: Property, light: string | number, dark: string | number,
   ["text-opacity", 1, 0.8, SHIELDS],
 ];
 
+/** Harita ilk çizilmeden boyanır; yoksa koyu temada bir an açık renk parlar. */
+export function dyeStyle(style: StyleSpecification, dark: boolean): StyleSpecification {
+  const colors: Record<string, Record<string, string | number>> = {};
+  for (const [property, light, night, layers] of PAINT) for (const id of layers) (colors[id] ??= {})[property] = dark ? night : light;
+  const layers = style.layers.map((layer) => (colors[layer.id] ? { ...layer, paint: { ...layer.paint, ...colors[layer.id] } } : layer));
+  return { ...style, layers: layers as StyleSpecification["layers"] };
+}
+
+/** Açık duran haritayı yeni temaya geçirir. */
 export function paintMap(map: Map, dark: boolean) {
   for (const [property, light, night, layers] of PAINT)
     for (const id of layers) if (map.getLayer(id)) map.setPaintProperty(id, property, dark ? night : light);

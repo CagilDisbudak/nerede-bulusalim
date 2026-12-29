@@ -79,14 +79,19 @@ export function PlaceSearch({ city, question, label, onPick, onLocate, onUseMap 
         }}
       />
       {open && (
-        <ul id={`${id}-list`} role="listbox" aria-label="Yer önerileri">
+        <ul
+          id={`${id}-list`}
+          role="listbox"
+          aria-label="Yer önerileri"
+          // Dokununca kutu odağını yitirmesin, yoksa liste seçimden önce kapanır. Safari'de pointerdown'ı durdurmak yetmez.
+          onMouseDown={(e) => e.preventDefault()}
+        >
           {options.map((o, i) => (
             <li
               key={o.key}
               id={`${id}-${i}`}
               role="option"
               aria-selected={i === active}
-              onPointerDown={(e) => e.preventDefault() /* odak kaybolmadan seçilsin */}
               onPointerEnter={() => setActive(i)}
               onClick={(e) => {
                 choose(i);

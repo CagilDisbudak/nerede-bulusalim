@@ -7,7 +7,7 @@ import { CITIES, type City } from "@/lib/cities";
 import { titleOf } from "@/lib/rank";
 import { spread } from "@/lib/spread";
 import type { Point, RankedArea } from "@/lib/types";
-import { paintMap } from "./mapColors";
+import { dyeStyle, paintMap } from "./mapColors";
 import { initialOf, nameOf, type Person } from "./people";
 import type { Roads } from "./roads";
 
@@ -72,21 +72,27 @@ export default function MapView(props: Props) {
 
   useEffect(() => {
     setWorkerUrl("/maplibre/maplibre-gl-worker.mjs");
+    const theme = window.matchMedia(DARK);
     const m = new MapLibre({
       container: box.current!,
       style: STYLE,
+      transformStyle: (_, next) => dyeStyle(next, theme.matches),
       attributionControl: { compact: true },
+      locale: {
+        "Map.Title": "Harita",
+        "NavigationControl.ZoomIn": "Yakınlaştır",
+        "NavigationControl.ZoomOut": "Uzaklaştır",
+        "AttributionControl.ToggleAttribution": "Harita kaynakları",
+      },
       dragRotate: false,
     });
     m.touchZoomRotate.disableRotation();
     m.addControl(new NavigationControl({ showCompass: false }), "top-right");
     m.on("click", (e) => latest.current.onPoint({ lat: e.lngLat.lat, lon: e.lngLat.lng }));
-    const theme = window.matchMedia(DARK);
     const dress = () => {
       paintMap(m, theme.matches);
       drawLinks(m, latest.current);
     };
-    m.on("style.load", dress);
     theme.addEventListener("change", dress);
     m.on("zoom", () => arrange(m, markers.current));
     m.on("load", () => {
@@ -192,6 +198,16 @@ export default function MapView(props: Props) {
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     map.current.fitBounds(bounds, { padding: 64, maxZoom: 12.5, duration: calm ? 0 : 700 });
   }, [frameKey]);
+
+  // Yer seçilirken şehir görünsün; harita önceki kişinin semtine yakınlaşmış olabilir.
+  useEffect(() => {
+    const m = map.current;
+    const { center, zoom } = CITIES[city];
+    if (!picking || !m || m.getZoom() <= zoom + 1) return;
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    m.resize();
+    m.easeTo({ center, zoom, duration: calm ? 0 : 500 });
+  }, [picking, city]);
 
   return <div ref={box} className={`map${picking ? " picking" : ""}`} role="region" aria-label={`${CITIES[city].name} haritası`} />;
 }

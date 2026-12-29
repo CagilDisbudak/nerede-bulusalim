@@ -57,6 +57,7 @@ export function Times({ times, people, mine, busy, onFit }: Props) {
         >
           <input
             type="datetime-local"
+            data-empty={!draft || undefined}
             aria-label="Önereceğin gün ve saat"
             required
             value={draft}

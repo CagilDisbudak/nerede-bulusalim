@@ -9,7 +9,7 @@ const MapView = dynamic(() => import("./MapView"), { ssr: false, loading: () => 
 
 type Props = Omit<ComponentProps<typeof MapViewType>, "picking" | "roads"> & { pickingFor: string | null; onCancel: () => void };
 
-/** Harita ve "haritada dokun" uyarısı. */
+/** Harita ve "haritaya dokun" uyarısı. */
 export function Stage({ pickingFor, onCancel, ...map }: Props) {
   const roads = useRoads(map.people, map.areas[map.selected]);
   return (
@@ -17,7 +17,7 @@ export function Stage({ pickingFor, onCancel, ...map }: Props) {
       <MapView {...map} roads={roads} picking={pickingFor !== null} />
       {pickingFor !== null && (
         <div className="picker" role="status">
-          {pickingFor} Haritada dokun.
+          {pickingFor} Haritaya dokun.
           <button type="button" onClick={onCancel}>
             Vazgeç
           </button>
