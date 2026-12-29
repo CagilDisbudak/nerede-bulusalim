@@ -3,12 +3,12 @@ import places from "@/data/places.json";
 import type { Db } from "./db";
 import { nearest } from "./geo";
 import { areaKey } from "./rank";
-import { type Kind, MAX_PEOPLE, MAX_TIMES, type Meeting, MIN_PEOPLE, type Mode, type Point, type RankedArea } from "./types";
+import { type Kind, MAX_PEOPLE, MAX_TIMES, type Meeting, MIN_PEOPLE, type RankedArea, type Traveller } from "./types";
 
 export const DAYS = 7;
-export type Entry = Point & { name: string };
+export type Entry = Traveller & { name: string };
 type Row = Entry & { slot: number; key_hash: string; owner: boolean; vote: string | null };
-type Rank = (people: Point[], kind: Kind, mode: Mode) => Promise<RankedArea[]>;
+type Rank = (people: Traveller[], kind: Kind) => Promise<RankedArea[]>;
 
 const hash = (key: string) => createHash("sha256").update(key).digest("hex");
 const token = (bytes: number) => randomBytes(bytes).toString("base64url");
@@ -27,12 +27,12 @@ async function addPerson(db: Db, id: string, me: Entry, owner: boolean): Promise
   const key = token(18);
   for (let attempt = 0; attempt < MAX_PEOPLE; attempt++) {
     const { rows } = await db.query(
-      `INSERT INTO people (meeting_id, slot, key_hash, owner, name, lat, lon)
-       SELECT $1, s, $2, $3, $4, $5, $6 FROM generate_series(0, ${MAX_PEOPLE - 1}) s
+      `INSERT INTO people (meeting_id, slot, key_hash, owner, name, lat, lon, mode)
+       SELECT $1, s, $2, $3, $4, $5, $6, $7 FROM generate_series(0, ${MAX_PEOPLE - 1}) s
        WHERE NOT EXISTS (SELECT 1 FROM people WHERE meeting_id = $1 AND slot = s)
        ORDER BY s LIMIT 1
        ON CONFLICT DO NOTHING RETURNING slot`,
-      [id, hash(key), owner, me.name, me.lat, me.lon],
+      [id, hash(key), owner, me.name, me.lat, me.lon, me.mode],
     );
     if (rows.length) return key;
   }
@@ -40,8 +40,8 @@ async function addPerson(db: Db, id: string, me: Entry, owner: boolean): Promise
 }
 
 async function alive(db: Db, id: string) {
-  const { rows } = await db.query<{ ranked_for: string | null; ranked: RankedArea[] | null; kind: Kind; mode: Mode }>(
-    "SELECT ranked_for, ranked, kind, mode FROM meetings WHERE id = $1 AND expires_at > now()",
+  const { rows } = await db.query<{ ranked_for: string | null; ranked: RankedArea[] | null; kind: Kind }>(
+    "SELECT ranked_for, ranked, kind FROM meetings WHERE id = $1 AND expires_at > now()",
     [id],
   );
   return rows[0];
@@ -52,8 +52,8 @@ export async function saveMe(db: Db, id: string, key: string | null, me: Entry) 
   if (!(await alive(db, id))) return { status: "missing" as const };
   if (key) {
     const { rows } = await db.query(
-      "UPDATE people SET name = $3, lat = $4, lon = $5 WHERE meeting_id = $1 AND key_hash = $2 RETURNING slot",
-      [id, hash(key), me.name, me.lat, me.lon],
+      "UPDATE people SET name = $3, lat = $4, lon = $5, mode = $6 WHERE meeting_id = $1 AND key_hash = $2 RETURNING slot",
+      [id, hash(key), me.name, me.lat, me.lon, me.mode],
     );
     if (rows.length) return { status: "ok" as const, key };
   }
@@ -81,17 +81,15 @@ export async function vote(db: Db, id: string, key: string, area: string | null)
   return rows.length > 0;
 }
 
-/** Mekan türü ve ulaşım herkes için ortaktır; buluşmadaki herkes değiştirebilir. */
-async function setShared(db: Db, id: string, key: string, column: "kind" | "mode", value: string) {
+/** Mekan türü herkes için ortaktır; buluşmadaki herkes değiştirebilir. */
+export async function setKind(db: Db, id: string, key: string, kind: Kind) {
   const { rows } = await db.query(
-    `UPDATE meetings SET ${column} = $3 WHERE id = $1 AND expires_at > now()
+    `UPDATE meetings SET kind = $3 WHERE id = $1 AND expires_at > now()
        AND EXISTS (SELECT 1 FROM people WHERE meeting_id = $1 AND key_hash = $2) RETURNING id`,
-    [id, hash(key), value],
+    [id, hash(key), kind],
   );
   return rows.length > 0;
 }
-export const setKind = (db: Db, id: string, key: string, kind: Kind) => setShared(db, id, key, "kind", kind);
-export const setMode = (db: Db, id: string, key: string, mode: Mode) => setShared(db, id, key, "mode", mode);
 
 /** Zamana "uyar" der (yeni zamansa önerir) ya da vazgeçer. Buluşma, seçilen zamandan bir gün sonrasına dek açık kalır. */
 export async function setTime(db: Db, id: string, key: string, at: Date, fits: boolean) {
@@ -133,12 +131,12 @@ export async function viewMeeting(db: Db, id: string, key: string | null, rank: 
   let areas: RankedArea[] = [];
   let failed = false;
   if (rows.length >= MIN_PEOPLE) {
-    // Yalnızca biri yer değiştirince ya da mekan türü veya ulaşım değişince yeniden sıralanır; sonuç buluşmayla saklanır.
-    const key = `${meeting.mode};${meeting.kind};${rows.map((p) => `${p.lat},${p.lon}`).join(";")}`;
+    // Yalnızca birinin yeri ya da ulaşımı veya mekan türü değişince yeniden sıralanır; sonuç buluşmayla saklanır.
+    const key = `${meeting.kind};${rows.map((p) => `${p.lat},${p.lon},${p.mode}`).join(";")}`;
     if (meeting.ranked_for === key && meeting.ranked) areas = meeting.ranked;
     else {
       try {
-        areas = await rank(rows.map(({ lat, lon }) => ({ lat, lon })), meeting.kind, meeting.mode);
+        areas = await rank(rows.map(({ lat, lon, mode }) => ({ lat, lon, mode })), meeting.kind);
         await db.query("UPDATE meetings SET ranked_for = $2, ranked = $3::jsonb WHERE id = $1", [id, key, JSON.stringify(areas)]);
       } catch (error) {
         console.error("buluşma sıralaması:", error);
@@ -154,12 +152,12 @@ export async function viewMeeting(db: Db, id: string, key: string | null, rank: 
     me: me ? { slot: me.slot, owner: me.owner } : null,
     failed,
     kind: meeting.kind,
-    mode: meeting.mode,
     areas,
     times: times.rows.map((t) => ({ at: t.at.toISOString(), slots: t.slots, over: t.over })),
     people: rows.map((p) => ({
       slot: p.slot,
       name: p.name,
+      mode: p.mode,
       label: nearest(p, places).name,
       // Başkasının konumu yaklaşık 1 km'ye yuvarlanır; tam noktayı yalnızca sahibi görür.
       lat: p === me ? p.lat : coarse(p.lat),

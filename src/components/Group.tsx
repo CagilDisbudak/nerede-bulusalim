@@ -3,11 +3,13 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import type { Kind, Meeting, Mode, Point } from "@/lib/types";
+import { decide } from "@/lib/decision";
+import type { Meeting, Mode, Point } from "@/lib/types";
+import { Decided } from "./Decided";
 import { NoArea, Sources } from "./Notes";
 import { COLORS, type Person } from "./people";
 import { fromPoint, fromSearch, locateMe, OUTSIDE, type Spot } from "./place";
-import { KindPicker, ModePicker } from "./Pickers";
+import { KindPicker, MODE_LABELS, ModePicker } from "./Pickers";
 import { PlaceSearch } from "./PlaceSearch";
 import { Results } from "./Results";
 import { Stage } from "./Stage";
@@ -63,6 +65,7 @@ export function Group({ id }: { id: string | null }) {
   const [offline, setOffline] = useState("");
   const [name, setName] = useState<string | null>(null); // null: sunucudaki ad gösterilir
   const [spot, setSpot] = useState<Spot | null>(null);
+  const [mode, setMode] = useState<Mode | null>(null); // null: sunucudaki seçim gösterilir
   const [picking, setPicking] = useState(false);
   const [selected, setSelected] = useState(0);
   const [note, setNote] = useState("");
@@ -104,6 +107,8 @@ export function Group({ id }: { id: string | null }) {
   const me = people.find((p) => p.slot === meeting?.me?.slot);
   const areas = meeting?.areas ?? [];
   const shownName = name ?? me?.name ?? "";
+  const shownMode = mode ?? me?.mode ?? "car";
+  const decision = meeting && decide(meeting);
   const full = !me && people.length >= COLORS.length;
 
   /** İşi yapar, sonra buluşmayı yeniden okur. Başarılıysa true döner. */
@@ -116,16 +121,19 @@ export function Group({ id }: { id: string | null }) {
       return true;
     } catch (error) {
       setNote((error as Error).message);
-      if (me) setSpot(null); // kaydedilemeyen yer gösterilmesin
+      if (me) {
+        setSpot(null); // kaydedilemeyen seçim gösterilmesin
+        setMode(null);
+      }
       return false;
     } finally {
       setBusy(false);
     }
   };
 
-  const save = (nextName: string, at: Point) =>
+  const save = (nextName: string, at: Point, by = shownMode) =>
     act(async () => {
-      const entry = { name: nextName, lat: at.lat, lon: at.lon };
+      const entry = { name: nextName, lat: at.lat, lon: at.lon, mode: by };
       if (!id) {
         const made = await call<{ id: string; key: string }>("", "POST", null, entry);
         writeKey(made.id, made.key);
@@ -136,6 +144,7 @@ export function Group({ id }: { id: string | null }) {
       if (saved.key !== readKey(id)) writeKey(id, saved.key);
       setName(null);
       setSpot(null);
+      setMode(null);
     });
 
   const choose = (next: Spot | null) => {
@@ -151,12 +160,6 @@ export function Group({ id }: { id: string | null }) {
       await call(`/${id}/person?slot=${slot}`, "DELETE", key);
       if (slot === me?.slot) writeKey(id!, null);
     });
-  };
-
-  /** Herkes için ortak seçim: ulaşım ya da mekan türü. */
-  const decide = (what: "mode" | "kind", choice: { mode: Mode } | { kind: Kind }) => {
-    setSelected(0);
-    void act(() => call(`/${id}/${what}`, "PUT", key, choice));
   };
 
   const submit = () => {
@@ -179,10 +182,11 @@ export function Group({ id }: { id: string | null }) {
     id: p.slot,
     name: p.name,
     color: COLORS[p.slot],
+    mode: p === me ? shownMode : p.mode,
     place: p === me && spot ? spot : { lat: p.lat, lon: p.lon, label: p.label },
   }));
   const DRAFT = -1;
-  if (!me && spot) pins.push({ id: DRAFT, name: shownName || "Sen", color: "#2a1b36", place: spot });
+  if (!me && spot) pins.push({ id: DRAFT, name: shownName || "Sen", color: "#2a1b36", mode: shownMode, place: spot });
 
   const myInputs = (
     <>
@@ -209,6 +213,17 @@ export function Group({ id }: { id: string | null }) {
           window.scrollTo({ top: 0 });
         }}
       />
+      {(me || spot) && (
+        <ModePicker
+          question="Nasıl geliyorsun?"
+          value={shownMode}
+          disabled={busy}
+          onChange={(next) => {
+            setMode(next);
+            if (me) void save(shownName.trim() || me.name, me, next);
+          }}
+        />
+      )}
     </>
   );
 
@@ -278,6 +293,7 @@ export function Group({ id }: { id: string | null }) {
                 <>
                   <span className="name">{p.name}</span>
                   <span className="from">{p.label} çevresi</span>
+                  <span className="mode">{MODE_LABELS[p.mode]}</span>
                 </>
               )}
               {(p === me || meeting?.me?.owner) && (
@@ -321,6 +337,8 @@ export function Group({ id }: { id: string | null }) {
           </p>
         )}
 
+        {id && decision && <Decided id={id} decision={decision} />}
+
         {meeting && (me || meeting.times.length > 0) && (
           <Times
             times={meeting.times}
@@ -335,10 +353,14 @@ export function Group({ id }: { id: string | null }) {
           <>
             <h2>Nerede?</h2>
             {me && (
-              <>
-                <ModePicker value={meeting.mode} disabled={busy} onChange={(mode) => decide("mode", { mode })} />
-                <KindPicker value={meeting.kind} disabled={busy} onChange={(kind) => decide("kind", { kind })} />
-              </>
+              <KindPicker
+                value={meeting.kind}
+                disabled={busy}
+                onChange={(kind) => {
+                  setSelected(0);
+                  void act(() => call(`/${id}/kind`, "PUT", key, { kind }));
+                }}
+              />
             )}
           </>
         )}
@@ -347,14 +369,13 @@ export function Group({ id }: { id: string | null }) {
           {meeting && people.length === 1 && me && <p className="status">Öneriler, bir kişi daha katılınca çıkacak.</p>}
           {meeting?.failed && <p className="note">Yol süreleri şu an alınamıyor. Birkaç saniyede bir yeniden deneniyor.</p>}
           {people.length > 1 && !meeting?.failed && !areas.length && (
-            <NoArea mode={meeting!.mode} />
+            <NoArea />
           )}
           {areas.length > 0 && (
             <>
               <Results
                 areas={areas}
                 kind={meeting!.kind}
-                mode={meeting!.mode}
                 people={pins.filter((p) => p.id !== DRAFT)}
                 selected={Math.min(selected, areas.length - 1)}
                 onSelect={setSelected}
@@ -365,7 +386,7 @@ export function Group({ id }: { id: string | null }) {
                   cast: (area) => void act(() => call(`/${id}/vote`, "PUT", key, { area })),
                 }}
               />
-              <Sources mode={meeting!.mode} />
+              <Sources modes={people.map((p) => p.mode)} />
             </>
           )}
         </div>

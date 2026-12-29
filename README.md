@@ -6,12 +6,13 @@ Arkadaşlarının geldiği yerleri ekle, İstanbul'da **yolu en adil paylaştır
 - **Tek başına:** herkesin yerini sen gir, sonucu hemen gör.
 - **Grup linkiyle:** linki WhatsApp'tan gönder, herkes kendi yerini girsin, gün ve saat önersin,
   sonra zamanı ve semti birlikte seçin. Üyelik yok.
-- **Araçla ya da toplu taşımayla:** toplu taşıma süreleri otobüs, metrobüs, metro, tramvay, Marmaray ve vapur tarifelerinden
+- **Araçla ya da toplu taşımayla:** herkes kendi ulaşımını seçer, karışık olabilir. Toplu taşıma süreleri otobüs, metrobüs, metro, tramvay, Marmaray ve vapur tarifelerinden
   hesaplanır; yürüme, bekleme ve aktarma dahildir.
+- **Karar:** çoğunluk aynı semtte anlaşınca yer ve saat hazır mesaj olarak paylaşılır, takvime eklenir.
 - **Mekan türü:** kafe ya da restoran seçince semtler o türün bolluğuna göre yeniden sıralanır.
 
-> Sınırlar: 2-5 kişi, yalnızca İstanbul, tahmini süreler. Araç süreleri trafiksizdir; toplu taşıma hafta içi akşamı içindir,
-> minibüs ve dolmuşu içermez.
+> Sınırlar: 2-5 kişi, yalnızca İstanbul, tahmini süreler. Araç süreleri trafiksizdir; toplu taşıma hafta içi akşam
+> seferlerine göredir, minibüs ve dolmuşu içermez.
 
 ## Çalıştır
 
@@ -52,6 +53,9 @@ yaklaşık 550 metrelik 10.449 kareden 77 bölgeye. Çalışırken dış servise
   arasında orada olmak için en geç ne zaman çıkmalıyım?" sorusunu yanıtlar ve ortancayı yazar.
 - Bir yolu adım adım görmek için: `node scripts/build-transit.mjs --yol 40.9905,29.029 "Taksim|Beyoğlu"`
 
+İETT tarifesinde bir hattın yolculuk süresi günün her saatinde aynıdır. Bu yüzden otobüs süreleri akşam trafiğini
+yansıtmaz; yoğun saatte daha uzun sürebilir.
+
 | Kaynak | Güncellik |
 |---|---|
 | İETT otobüs ve metrobüs | Mart 2026 tarifesi |
@@ -64,10 +68,10 @@ yeniden hesapla.
 
 ## Gizlilik
 
-- Konumlar yaklaşık 100 metreye yuvarlanıp, isimsiz olarak, yol sürelerini hesaplayan OSRM sunucusuna gönderilir. Toplu taşıma
-  seçildiğinde dışarıya hiçbir konum gitmez.
+- Konumlar yaklaşık 100 metreye yuvarlanıp, isimsiz olarak, yol sürelerini hesaplayan OSRM sunucusuna gönderilir. Toplu taşımayla
+  gelenlerin konumu bu sunucuya hiç gitmez.
 - Tek başına kullanımda isimler tarayıcıdan çıkmaz ve hiçbir şey veritabanına yazılmaz.
-- Grup buluşmasında ad, yuvarlanmış konum, oylar ve uygun zamanlar veritabanında tutulur. Linki açanlar adı ve semti görür, konumu
+- Grup buluşmasında ad, yuvarlanmış konum, ulaşım, oylar ve uygun zamanlar veritabanında tutulur. Linki açanlar adı ve semti görür, konumu
   yaklaşık 1 km hassasiyetle görür.
 - Buluşma 7 gün sonra, daha ileri bir zaman seçildiyse o zamandan bir gün sonra kapanır. Kayıtları, bundan sonra kurulan ilk buluşmada silinir.
 - Herkesin düzenleme anahtarı yalnızca kendi tarayıcısında durur; sunucu anahtarın özetini saklar.

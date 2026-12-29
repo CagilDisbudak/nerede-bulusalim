@@ -5,13 +5,16 @@ import type { Entry } from "./meetings";
 import { travelTable } from "./osrm";
 import { rankAreas } from "./rank";
 import { transitTable } from "./transit";
-import { type Area, type Kind, KINDS, MAX_DAYS_AHEAD, type Mode, MODES, type Point } from "./types";
+import { type Area, type Kind, KINDS, MAX_DAYS_AHEAD, type Mode, MODES, type Point, type Traveller } from "./types";
 
 export const fail = (status: number, error: string) => Response.json({ error }, { status });
 
-export async function rankFor(people: Point[], kind: Kind, mode: Mode) {
+/** Süreler kişinin geliş biçimine göre bulunur; toplu taşımayla gelenin konumu dış servise gitmez. */
+export async function rankFor(people: Traveller[], kind: Kind) {
   const all = areas as Area[];
-  return rankAreas(all, mode === "transit" ? transitTable(people, all) : await travelTable(people, all), kind);
+  const drivers = people.filter((p) => p.mode === "car");
+  const byCar = drivers.length ? await travelTable(drivers, all) : [];
+  return rankAreas(all, people.map((p) => (p.mode === "car" ? byCar[drivers.indexOf(p)] : transitTable([p], all)[0])), kind);
 }
 
 export const parseKind = (value: unknown): Kind | null => KINDS.find((k) => k === value) ?? null;
@@ -32,8 +35,14 @@ export function parsePoint(value: unknown): Point | null {
   return inIstanbul(p) ? p : null;
 }
 
-export function parseEntry(value: unknown): Entry | null {
+export function parseTraveller(value: unknown): Traveller | null {
   const point = parsePoint(value);
+  const mode = parseMode((value as { mode?: unknown } | null)?.mode ?? "car");
+  return point && mode && { ...point, mode };
+}
+
+export function parseEntry(value: unknown): Entry | null {
+  const point = parseTraveller(value);
   const raw = (value as { name?: unknown } | null)?.name;
   const name = typeof raw === "string" ? raw.replace(/\s+/g, " ").trim() : "";
   return point && name && name.length <= 20 ? { ...point, name } : null;

@@ -13,7 +13,6 @@ export const SCHEMA = `
     ranked jsonb
   );
   ALTER TABLE meetings ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'all';
-  ALTER TABLE meetings ADD COLUMN IF NOT EXISTS mode text NOT NULL DEFAULT 'car';
   CREATE TABLE IF NOT EXISTS people (
     meeting_id text NOT NULL REFERENCES meetings ON DELETE CASCADE,
     slot smallint NOT NULL CHECK (slot BETWEEN 0 AND 4),
@@ -26,6 +25,7 @@ export const SCHEMA = `
     PRIMARY KEY (meeting_id, slot),
     UNIQUE (meeting_id, key_hash)
   );
+  ALTER TABLE people ADD COLUMN IF NOT EXISTS mode text NOT NULL DEFAULT 'car';
   -- Bir zaman, ona "uyar" diyen en az bir kişi oldukça öneridir; ayrı bir öneri tablosu yok.
   CREATE TABLE IF NOT EXISTS time_votes (
     meeting_id text NOT NULL,

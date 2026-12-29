@@ -8,6 +8,8 @@ export const KINDS = ["all", "cafe", "restaurant"] as const;
 export type Kind = (typeof KINDS)[number];
 export const MODES = ["car", "transit"] as const;
 export type Mode = (typeof MODES)[number];
+/** Nereden ve nasıl geldiği. */
+export type Traveller = Point & { mode: Mode };
 /** Bir buluşma bölgesi ve her kişinin oraya yol süresi (saniye, istekteki kişi sırasıyla). */
 export type RankedArea = Area & { seconds: number[] };
 
@@ -21,9 +23,8 @@ export type Meeting = {
   me: { slot: number; owner: boolean } | null;
   failed: boolean;
   kind: Kind;
-  mode: Mode;
   areas: RankedArea[];
   /** Önerilen zamanlar (ISO, erkenden geçe) ve uyan kişilerin sıraları. over: zamanı geçti. */
   times: { at: string; slots: number[]; over: boolean }[];
-  people: (Point & { slot: number; name: string; label: string; vote: string | null })[];
+  people: (Traveller & { slot: number; name: string; label: string; vote: string | null })[];
 };

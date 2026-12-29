@@ -1,0 +1,64 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { parseEntry, rankFor } from "./api";
+import { calendar, decide } from "./decision";
+import type { Meeting, RankedArea } from "./types";
+
+const area = (name: string): RankedArea => ({ name, district: "Şişli", lat: 41.06, lon: 28.99, count: 20, cafes: 10, venues: [], seconds: [] });
+const person = (slot: number, vote: string | null): Meeting["people"][number] => ({ slot, name: `${slot}`, label: "", lat: 41, lon: 29, mode: "car", vote });
+const areas = [area("Bomonti"), area("Zincirlikuyu")];
+const [B, Z] = ["Bomonti|Şişli", "Zincirlikuyu|Şişli"];
+const time = (at: string, slots: number[], over = false) => ({ at, slots, over });
+const cast = (votes: (string | null)[], times: Meeting["times"] = []) => decide({ areas, times, people: votes.map((v, i) => person(i, v)) });
+
+describe("karar", () => {
+  it("ancak yarıdan fazlası aynı semtteyse çıkar", () => {
+    expect(cast([Z, null])).toBeNull();
+    expect(cast([Z, B])).toBeNull();
+    expect(cast([Z, Z, B, null])).toBeNull();
+    expect(cast([Z])).toBeNull();
+    expect(cast([Z, Z, B])!.area.name).toBe("Zincirlikuyu");
+  });
+  it("zamanı yalnızca çoğunluğa uyan tek seçenek varsa ekler", () => {
+    const at = (times: Meeting["times"]) => cast([Z, Z, Z], times)!.at;
+    expect(at([])).toBeNull();
+    expect(at([time("a", [0])])).toBeNull();
+    expect(at([time("a", [0, 1]), time("b", [0, 1, 2])])).toBe("b");
+    expect(at([time("a", [0, 1]), time("b", [1, 2])])).toBeNull();
+    expect(at([time("a", [0, 1, 2], true), time("b", [0, 1])])).toBe("b");
+  });
+  it("takvim dosyası kurallara uyar", () => {
+    const text = calendar("abc", areas[1], "2027-01-08T16:00:00.000Z", `https://ornek.test/b/${"x".repeat(80)}`);
+    expect(text).toContain("DTSTART:20270108T160000Z\r\nDTEND:20270108T180000Z\r\n");
+    expect(text).toContain("LOCATION:Zincirlikuyu\\, Şişli\\, İstanbul");
+    for (const line of text.split("\r\n")) expect(Buffer.byteLength(line)).toBeLessThanOrEqual(75);
+    expect(text.replaceAll("\r\n ", "")).toContain("x".repeat(80));
+  });
+});
+
+describe("karışık ulaşım", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const kadikoy = { lat: 40.991, lon: 29.029 }, sisli = { lat: 41.063, lon: 28.992 };
+
+  it("yol servisine yalnızca arabayla gelen gider, süreler kişi sırasını korur", async () => {
+    const ask = vi.fn<(url: string) => Promise<Response>>(async () => Response.json({ code: "Ok", durations: [Array(77).fill(600)] }));
+    vi.stubGlobal("fetch", ask);
+    const best = await rankFor([{ ...kadikoy, mode: "transit" }, { ...sisli, mode: "car" }], "all");
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(ask.mock.calls[0][0]).toContain("28.992,41.063");
+    expect(ask.mock.calls[0][0]).not.toContain("29.029,40.991");
+    for (const a of best) {
+      expect(a.seconds[1]).toBe(600);
+      expect(a.seconds[0]).not.toBe(600);
+    }
+  });
+  it("herkes toplu taşımadaysa yol servisi hiç çağrılmaz", async () => {
+    const ask = vi.fn();
+    vi.stubGlobal("fetch", ask);
+    expect(await rankFor([{ ...kadikoy, mode: "transit" }, { ...sisli, mode: "transit" }], "all")).toHaveLength(3);
+    expect(ask).not.toHaveBeenCalled();
+  });
+  it("geçersiz ulaşımı reddeder, belirtilmemişi araç sayar", () => {
+    expect(parseEntry({ ...sisli, name: "Can", mode: "uçak" })).toBeNull();
+    expect(parseEntry({ ...sisli, name: "Can" })!.mode).toBe("car");
+  });
+});

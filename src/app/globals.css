@@ -10,7 +10,7 @@
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body { font: 400 16px/1.45 var(--font-text), system-ui, sans-serif; color: var(--ink); background: var(--paper); }
-button, input { font: inherit; color: inherit; }
+button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; border: 0; background: none; }
 ul, ol { list-style: none; }
 :focus-visible { outline: 3px solid var(--erguvan); outline-offset: 2px; }
@@ -26,7 +26,7 @@ h1 { font: 800 52px/0.95 var(--font-sign), sans-serif; letter-spacing: -0.005em;
 .lead { margin: 10px 0 22px; color: var(--quiet); max-width: 34ch; }
 
 /* Kişiler */
-.people li { display: grid; grid-template-columns: 14px 104px 1fr 32px; align-items: center; gap: 8px; border-bottom: 1px solid var(--line); }
+.people li { display: grid; grid-template-columns: 14px 104px 1fr 32px; align-items: center; gap: 0 8px; border-bottom: 1px solid var(--line); }
 .people .dot { width: 14px; height: 14px; border-radius: 50%; }
 .people input { width: 100%; height: 48px; border: 0; background: none; text-overflow: ellipsis; }
 .people input::placeholder { color: var(--quiet); opacity: 1; }
@@ -39,6 +39,11 @@ h1 { font: 800 52px/0.95 var(--font-sign), sans-serif; letter-spacing: -0.005em;
 .people .search li[aria-selected="true"] { background: var(--erguvan-soft); }
 .search li span { color: var(--quiet); margin-left: 6px; }
 .people .search li.none { color: var(--quiet); cursor: default; }
+/* Ulaşım, geldiği yerin altında ikinci satırda durur */
+.people .mode { grid-column: 3; justify-self: start; max-width: 100%; margin: -10px 0 6px; color: var(--quiet); }
+.people select.mode { height: 40px; padding: 0 4px; border: 0; border-radius: 8px; background: none; cursor: pointer; }
+.people span.mode { padding: 0 8px 8px; }
+.people .remove { grid-column: 4; grid-row: 1; }
 .remove { width: 32px; height: 44px; font-size: 22px; color: var(--quiet); }
 .remove:hover { color: var(--ink); }
 
@@ -50,6 +55,10 @@ button:disabled { opacity: 0.55; cursor: default; }
 .actions .main:hover { background: #83205f; }
 .invite { margin: -8px 0 24px; color: var(--quiet); }
 .invite a { color: var(--erguvan); font-weight: 700; }
+.decided { margin: 20px 0 8px; padding: 18px 18px 4px; border-radius: 14px; background: var(--erguvan-soft); }
+.decided h2 { margin: 0 0 4px; color: var(--erguvan); }
+.decided p { margin-bottom: 14px; }
+.share .soft { display: inline-flex; align-items: center; min-height: 46px; padding: 0 18px; border-radius: 23px; background: #fff; color: var(--erguvan); font-weight: 700; text-decoration: none; }
 .share { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }
 .share button, .vote button { min-height: 46px; padding: 0 18px; border-radius: 23px; font-weight: 700; color: var(--erguvan); background: var(--erguvan-soft); }
 .people .from { padding: 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

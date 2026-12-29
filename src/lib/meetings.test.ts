@@ -2,12 +2,12 @@ import { PGlite } from "@electric-sql/pglite";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Db, SCHEMA } from "./db";
 import { parseTime } from "./api";
-import { createMeeting, removePerson, saveMe, setKind, setMode, setTime, viewMeeting, vote } from "./meetings";
+import { createMeeting, removePerson, saveMe, setKind, setTime, viewMeeting, vote } from "./meetings";
 import { areaKey } from "./rank";
 import type { RankedArea } from "./types";
 
-const ayse = { name: "Ayşe", lat: 40.987, lon: 29.028 };
-const can = { name: "Can", lat: 41.061, lon: 28.987 };
+const ayse = { name: "Ayşe", lat: 40.987, lon: 29.028, mode: "car" as const };
+const can = { name: "Can", lat: 41.061, lon: 28.987, mode: "car" as const };
 const area: RankedArea = { name: "Moda", district: "Kadıköy", lat: 40.98, lon: 29.02, count: 20, cafes: 10, venues: [], seconds: [300, 900] };
 const rank = vi.fn(async () => [area]);
 let lite: PGlite;
@@ -32,14 +32,14 @@ async function pair() {
 }
 
 describe("buluşma", () => {
-  it("ulaşım seçimi ortaktır, sonucu yeniden sıralatır ve yalnızca katılana açıktır", async () => {
+  it("herkes kendi ulaşımını seçer, değişince sıralama yenilenir", async () => {
     const { id, owner, guest } = await pair();
-    expect((await viewMeeting(db, id, owner, rank))!.mode).toBe("car");
-    expect(await setMode(db, id, "yanlış", "transit")).toBe(false);
-    expect(await setMode(db, id, guest, "transit")).toBe(true);
-    expect((await viewMeeting(db, id, owner, rank))!.mode).toBe("transit");
+    await viewMeeting(db, id, owner, rank);
+    await saveMe(db, id, guest, { ...can, mode: "transit" });
+    expect((await viewMeeting(db, id, owner, rank))!.people.map((p) => p.mode)).toEqual(["car", "transit"]);
     expect(rank).toHaveBeenCalledTimes(2);
-    expect(rank).toHaveBeenLastCalledWith(expect.anything(), "all", "transit");
+    const at = ({ lat, lon }: typeof can, mode: string) => ({ lat, lon, mode });
+    expect(rank).toHaveBeenLastCalledWith([at(ayse, "car"), at(can, "transit")], "all");
   });
   it("ikinci kişi katılınca öneri çıkar ve sonuç saklanır", async () => {
     const { id, key } = await createMeeting(db, ayse);
@@ -116,7 +116,7 @@ describe("buluşma", () => {
     expect(await setKind(db, id, guest, "cafe")).toBe(true);
     expect((await viewMeeting(db, id, null, rank))!.kind).toBe("cafe");
     expect(rank).toHaveBeenCalledTimes(2);
-    expect(rank).toHaveBeenLastCalledWith(expect.any(Array), "cafe", "car");
+    expect(rank).toHaveBeenLastCalledWith(expect.any(Array), "cafe");
   });
 
   const inDays = (n: number) => new Date(Math.floor(Date.now() / 60_000) * 60_000 + n * 86_400_000);

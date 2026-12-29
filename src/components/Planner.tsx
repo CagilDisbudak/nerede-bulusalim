@@ -14,11 +14,11 @@ import { Stage } from "./Stage";
 
 type Answer = { key: string; areas: RankedArea[]; people: number[]; error?: string };
 
-const blank = (id: number, color: string): Person => ({ id, name: "", color, place: null });
-const EXAMPLE: [string, string, string][] = [
-  ["Ayşe", "Kadıköy", "Kadıköy"],
-  ["Mehmet", "Beylikdüzü", "Beylikdüzü"],
-  ["Can", "Şişli", "Şişli"],
+const blank = (id: number, color: string, mode: Mode = "car"): Person => ({ id, name: "", color, mode, place: null });
+const EXAMPLE: [string, string, string, Mode][] = [
+  ["Ayşe", "Kadıköy", "Kadıköy", "transit"],
+  ["Mehmet", "Beylikdüzü", "Beylikdüzü", "car"],
+  ["Can", "Şişli", "Şişli", "transit"],
 ];
 
 export function Planner() {
@@ -27,26 +27,25 @@ export function Planner() {
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [selected, setSelected] = useState(0);
   const [kind, setKind] = useState<Kind>("all");
-  const [mode, setMode] = useState<Mode>("car");
   const [retry, setRetry] = useState(0);
   const [note, setNote] = useState("");
 
   const located = people.filter((p) => p.place);
   const ready = located.length >= MIN_PEOPLE;
-  const key = ready ? located.map((p) => `${p.id}:${p.place!.lat.toFixed(3)},${p.place!.lon.toFixed(3)}`).join(";") : "";
-  const current = answer && answer.key === `${key}#${kind}#${mode}#${retry}` ? answer : null;
+  const key = ready ? located.map((p) => `${p.id}:${p.place!.lat.toFixed(3)},${p.place!.lon.toFixed(3)},${p.mode}`).join(";") : "";
+  const current = answer && answer.key === `${key}#${kind}#${retry}` ? answer : null;
 
   useEffect(() => {
     if (!key) return;
     const stop = new AbortController();
     const rows = key.split(";").map((row) => {
       const [id, at] = row.split(":");
-      const [lat, lon] = at.split(",").map(Number);
-      return { id: Number(id), lat, lon };
+      const [lat, lon, mode] = at.split(",");
+      return { id: Number(id), lat: Number(lat), lon: Number(lon), mode };
     });
     const done = (part: Pick<Answer, "areas" | "error">) => {
       if (stop.signal.aborted) return;
-      setAnswer({ key: `${key}#${kind}#${mode}#${retry}`, people: rows.map((r) => r.id), ...part });
+      setAnswer({ key: `${key}#${kind}#${retry}`, people: rows.map((r) => r.id), ...part });
       setSelected(0);
     };
     const timer = setTimeout(async () => {
@@ -54,7 +53,7 @@ export function Planner() {
         const res = await fetch("/api/areas", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ kind, mode, people: rows.map(({ lat, lon }) => ({ lat, lon })) }), // isimler gönderilmez
+          body: JSON.stringify({ kind, people: rows.map(({ lat, lon, mode }) => ({ lat, lon, mode })) }), // isimler gönderilmez
           signal: stop.signal,
         });
         const body = await res.json();
@@ -67,7 +66,7 @@ export function Planner() {
       clearTimeout(timer);
       stop.abort();
     };
-  }, [key, kind, mode, retry]);
+  }, [key, kind, retry]);
 
   const update = (id: number, change: Partial<Person>) =>
     setPeople((list) => list.map((p) => (p.id === id ? { ...p, ...change } : p)));
@@ -89,16 +88,16 @@ export function Planner() {
 
   const add = () => {
     const color = COLORS.find((c) => people.every((p) => p.color !== c))!;
-    setPeople([...people, blank(Math.max(...people.map((p) => p.id)) + 1, color)]);
+    setPeople([...people, blank(Math.max(...people.map((p) => p.id)) + 1, color, people.at(-1)!.mode)]);
   };
 
   const example = () => {
     setNote("");
     setPicking(null);
     setPeople(
-      EXAMPLE.map(([name, semt, district], i) => {
+      EXAMPLE.map(([name, semt, district, mode], i) => {
         const p = places.find((x) => x.name === semt && x.district === district)!;
-        return { id: i + 1, name, color: COLORS[i], place: { lat: p.lat, lon: p.lon, label: semt } };
+        return { id: i + 1, name, color: COLORS[i], mode, place: { lat: p.lat, lon: p.lon, label: semt } };
       }),
     );
   };
@@ -165,6 +164,9 @@ export function Planner() {
                   ×
                 </button>
               )}
+              {p.place && (
+                <ModePicker question={`${nameOf(p, i)} nasıl geliyor?`} value={p.mode} onChange={(mode) => update(p.id, { mode })} />
+              )}
             </li>
           ))}
         </ul>
@@ -185,12 +187,7 @@ export function Planner() {
         </p>
         {note && <p className="note" role="alert">{note}</p>}
 
-        {ready && (
-          <>
-            <ModePicker value={mode} onChange={setMode} />
-            <KindPicker value={kind} onChange={setKind} />
-          </>
-        )}
+        {ready && <KindPicker value={kind} onChange={setKind} />}
 
         <div aria-live="polite" aria-busy={ready && !current}>
           {ready && !current && <p className="status">Yol süreleri hesaplanıyor…</p>}
@@ -203,7 +200,7 @@ export function Planner() {
             </p>
           )}
           {current && !current.error && !areas.length && (
-            <NoArea mode={mode} />
+            <NoArea />
           )}
           {areas.length > 0 && (
             <>
@@ -213,9 +210,8 @@ export function Planner() {
                 people={current!.people.map((id) => people.find((p) => p.id === id)!)}
                 selected={selected}
                 onSelect={setSelected}
-                mode={mode}
               />
-              <Sources mode={mode} />
+              <Sources modes={people.filter((p) => p.place).map((p) => p.mode)} />
             </>
           )}
         </div>
