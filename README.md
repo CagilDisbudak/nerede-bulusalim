@@ -1,9 +1,19 @@
 # Nerede Buluşalım?
 
+[![Test](https://github.com/CagilDisbudak/nerede-bulusalim/actions/workflows/test.yml/badge.svg)](https://github.com/CagilDisbudak/nerede-bulusalim/actions/workflows/test.yml)
+
+![İstanbul'da üç kişi için öneriler: Karaköy, Haseki Sultan ve Zincirlikuyu](docs/masaustu.png)
+
+> **In English:** Finds the fairest place to meet in İstanbul, Ankara or İzmir. It compares real travel times by car or
+> public transport for 2-5 people, instead of picking the midpoint on the map. Works alone or with a group link, no
+> sign-up. Built with Next.js, React, TypeScript, MapLibre and Postgres. Public transport times are precomputed from
+> open timetable data with a small routing script in this repo.
+
 Arkadaşlarının geldiği yerleri ekle, İstanbul, Ankara ya da İzmir'de **yolu en adil paylaştıran** semtleri gör. Haritadaki orta nokta
 çoğu zaman yanlıştır, çünkü arada köprü, deniz ve otoyol var. Bu uygulama gerçek yol sürelerini karşılaştırır.
 
-- **Tek başına:** herkesin yerini sen gir, sonucu hemen gör.
+- **Tek başına:** herkesin yerini sen gir, sonucu hemen gör. Beğendiğin öneriyi tek linkle gönder. Girdiğin yerler
+  tarayıcında hatırlanır.
 - **Grup linkiyle:** linki WhatsApp'tan gönder, herkes kendi yerini girsin, gün ve saat önersin,
   sonra zamanı ve semti birlikte seçin. Üyelik yok.
 - **Araçla ya da toplu taşımayla:** herkes kendi ulaşımını seçer, karışık olabilir. Toplu taşımada
@@ -12,6 +22,12 @@ Arkadaşlarının geldiği yerleri ekle, İstanbul, Ankara ya da İzmir'de **yol
 - **Karar:** çoğunluk aynı semtte anlaşınca yer ve saat hazır mesaj olarak paylaşılır, takvime eklenir.
 - **Mekan türü:** kafe, restoran, bar, park ya da sinema seçince semtler o türün bolluğuna göre yeniden sıralanır.
 - **Koyu tema:** telefon ya da bilgisayar koyu moddaysa sayfa ve harita da koyu açılır.
+
+<p align="center">
+  <img src="docs/telefon.png" width="260" alt="Telefonda İstanbul önerileri">
+  <img src="docs/telefon-koyu.png" width="260" alt="Telefonda koyu temayla İzmir önerileri">
+  <img src="docs/telefon-oneri.png" width="260" alt="Linkle gönderilen öneriyi açan kişinin gördüğü sayfa">
+</p>
 
 > Sınırlar: 2-5 kişi, herkes aynı şehirde, tahmini süreler. Araç süreleri trafiksizdir; toplu taşıma hafta içi akşam
 > seferlerine göredir, minibüs ve dolmuşu içermez.
@@ -83,7 +99,10 @@ yeniden hesapla.
 - Konumlar yaklaşık 100 metreye yuvarlanıp, isimsiz olarak, yol sürelerini hesaplayan OSRM sunucusuna gönderilir. Toplu taşımayla
   gelenlerin konumu bu sunucuya hiç gitmez.
 - Grupta başkasının yol çizgisi tam yerinden değil, ekranda görünen yaklaşık (1 km) konumundan başlar.
-- Tek başına kullanımda isimler tarayıcıdan çıkmaz ve hiçbir şey veritabanına yazılmaz.
+- Tek başına kullanımda isimler sunucuya gitmez ve hiçbir şey veritabanına yazılmaz. Girilen kişiler, konumu yaklaşık
+  100 metreye yuvarlanarak yalnızca o tarayıcıda saklanır; **Temizle** hepsini siler.
+- Öneri linkinde adlar, ulaşım ve tam konum yerine semt merkezleri vardır. Bunlar linkin `#` sonrasındadır, tarayıcı
+  o bölümü sunucuya göndermez. Linki alan herkes görebilir.
 - Grup buluşmasında ad, yuvarlanmış konum, ulaşım, oylar ve uygun zamanlar veritabanında tutulur. Linki açanlar adı ve semti görür, konumu
   yaklaşık 1 km hassasiyetle, toplu taşımayla gelenin bineceği hatları da birlikte görür.
 - Buluşma 7 gün sonra, daha ileri bir zaman seçildiyse o zamandan bir gün sonra kapanır. Kayıtları, bundan sonra kurulan ilk buluşmada silinir.
