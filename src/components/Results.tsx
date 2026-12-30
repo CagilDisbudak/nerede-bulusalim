@@ -41,6 +41,29 @@ const Rides = ({ rides }: { rides: Ride[] }) => (
   </span>
 );
 
+/** Kişi başına bir çubuk: ne kadar sürüyor, hangi hatlarla. longest: çubukların ölçeği. */
+export const Bars = ({ people, area, longest }: { people: Person[]; area: RankedArea; longest: number }) => (
+  <ul className="bars">
+    {people.map((p, k) => (
+      <li key={p.id}>
+        <span className="who">{nameOf(p, k)}</span>
+        <span className="track">
+          <span style={{ width: `${(area.seconds[k] / longest) * 100}%`, background: p.color }} />
+        </span>
+        <span className="min">
+          {minutes(area.seconds[k])}
+          <small> dk</small>
+        </span>
+        {area.rides[k] && <Rides rides={area.rides[k]} />}
+      </li>
+    ))}
+  </ul>
+);
+export const gapText = (a: RankedArea) => {
+  const gap = minutes(Math.max(...a.seconds)) - minutes(Math.min(...a.seconds));
+  return gap === 0 ? "Herkese eşit yol" : `${gap} dk fark`;
+};
+
 /** Süreler gelene dek kişilerin çubukları boş görünür; sayfa sonuç gelince yerinden oynamaz. */
 export const Waiting = ({ people }: { people: Person[] }) => (
   <div className="waiting">
@@ -75,14 +98,13 @@ export function Results({ areas, people, kind, selected, onSelect, votes, share 
         const groups = kinds.map((k) => [k, a.venues.filter((v) => v.kind === k).slice(0, 6 / kinds.length + 1)] as const).filter(([, list]) => list.length);
         const shown = groups.reduce((sum, [, list]) => sum + list.length, 0);
         const total = countOf(a, kind);
-        const gap = minutes(Math.max(...a.seconds)) - minutes(Math.min(...a.seconds));
         return (
           <li key={`${a.name}|${a.district}`} className={on ? "on" : undefined}>
             <button type="button" className="pick" aria-expanded={on} onClick={() => onSelect(i)}>
               <span className="number">{i + 1}</span>
               <span className="area-name">{a.name}</span>
               {a.name !== a.district && <span className="district">{a.district}</span>}
-              <span className="gap">{gap === 0 ? "Herkese eşit yol" : `${gap} dk fark`}</span>
+              <span className="gap">{gapText(a)}</span>
               {!on && (
                 <span className="brief">
                   {people.map((p, k) => (
@@ -95,23 +117,7 @@ export function Results({ areas, people, kind, selected, onSelect, votes, share 
                 </span>
               )}
             </button>
-            {on && (
-              <ul className="bars">
-                {people.map((p, k) => (
-                  <li key={p.id}>
-                    <span className="who">{nameOf(p, k)}</span>
-                    <span className="track">
-                      <span style={{ width: `${(a.seconds[k] / longest) * 100}%`, background: p.color }} />
-                    </span>
-                    <span className="min">
-                      {minutes(a.seconds[k])}
-                      <small> dk</small>
-                    </span>
-                    {a.rides[k] && <Rides rides={a.rides[k]} />}
-                  </li>
-                ))}
-              </ul>
-            )}
+            {on && <Bars people={people} area={a} longest={longest} />}
             {votes && (votes.mine !== undefined || voters.length > 0) && (
               <div className="vote">
                 {votes.mine !== undefined && (

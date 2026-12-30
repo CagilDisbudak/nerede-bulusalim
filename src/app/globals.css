@@ -88,7 +88,7 @@ main { display: grid; grid-template-columns: 440px 1fr; height: 100dvh; }
 h2 { margin: 28px 0 6px; font: 800 36px/1 var(--font-sign), sans-serif; }
 
 /* Düğmeler: dolu olan asıl iş, açık olan yardımcı */
-.go, .actions button, .share button, .share .soft, .vote button, .when button, .note button, .picker button {
+.go, .example button, .actions button, .share button, .share .soft, .vote button, .when button, .note button, .picker button {
   display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 22px; font-weight: 700; text-decoration: none; color: var(--accent); background: var(--soft);
 }
 .go, .actions .main, .vote button[aria-pressed="true"], .when button[aria-pressed="true"] { color: #fff; background: var(--erguvan); }
@@ -129,6 +129,17 @@ h2 { margin: 28px 0 6px; font: 800 36px/1 var(--font-sign), sans-serif; }
 .note { margin: 14px 0; padding: 12px 14px; border-radius: 10px; background: var(--warn); }
 .note button { margin-top: 8px; background: var(--paper); }
 .status { margin: 14px 0; color: var(--quiet); }
+
+/* İlk ekrandaki örnek: gerçek bir sonuç, kişi girilince kaybolur */
+.panel:has(.example) { display: flex; flex-direction: column; }
+.example { flex: 1; margin: 20px calc(-1 * var(--side)) -32px; padding: 20px var(--side) 32px; background: var(--field); }
+.example h2 { margin: 0 0 4px; font-size: 28px; }
+.example p { text-wrap: pretty; }
+.example .answer { display: flex; align-items: baseline; gap: 8px; margin-top: 12px; color: var(--quiet); }
+.answer b { font: 800 46px/1 var(--font-sign), sans-serif; color: var(--accent); }
+.answer .gap { margin-left: auto; }
+.example .middle { margin-top: 8px; }
+.example button { margin-top: 16px; background: var(--paper); }
 
 /* Karar */
 .decided { margin: 0 calc(-1 * var(--side)) 16px; padding: 18px var(--side) 6px; margin-top: -16px; background: var(--soft); }
@@ -230,7 +241,7 @@ main.lost { display: block; height: auto; padding: 18vh 24px; max-width: 480px; 
 /* Dokunmatikte "üzerine gelme" rengi takılı kalır; yalnızca imleçli cihazda */
 @media (hover: hover) {
   .band select:hover { border-color: #fff; }
-  .actions button:hover, .share button:hover, .vote button:hover, .when button:hover, .note button:hover { background: var(--soft-hover); }
+  .example button:hover, .actions button:hover, .share button:hover, .vote button:hover, .when button:hover, .note button:hover { background: var(--soft-hover); }
   .go:hover, .actions .main:hover, .vote button[aria-pressed="true"]:hover, .when button[aria-pressed="true"]:hover { background: var(--erguvan-deep); }
   .people input.name:hover { background: var(--field); }
   .mode:hover { color: var(--accent); }

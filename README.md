@@ -54,6 +54,7 @@ bilgisayarında `.data` klasöründeki gömülü Postgres'te ([PGlite](https://p
 | `npm run build` | Yayın derlemesi |
 | `npm run data` | Semt ve mekân verisini OpenStreetMap'ten yeniden hazırlar (tazelemek için önce `.cache` klasörünü sil) |
 | `npm run transit` | Toplu taşıma süre tablosunu yeniden hesaplar (tazelemek için önce `.cache/transit` klasörünü sil). `npm run data` sonrasında da çalıştır |
+| `npm run example` | İlk ekrandaki örneği açık olan uygulamadan yeniden hesaplar; `transit` sonrasında çalıştır |
 
 ## Nasıl karar veriyor?
 

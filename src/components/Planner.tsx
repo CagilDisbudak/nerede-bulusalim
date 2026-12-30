@@ -2,17 +2,18 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { CITIES, type City } from "@/lib/cities";
+import { CITIES } from "@/lib/cities";
 import { areaKey, titleOf } from "@/lib/rank";
 import { pack } from "@/lib/share";
 import { type Day, type Kind, MAX_PEOPLE, MIN_PEOPLE, type Mode, type Point, type RankedArea } from "@/lib/types";
 import { askAreas, type Found } from "./ask";
 import { useCity } from "./city";
+import { Example, EXAMPLES, exampleOnMap } from "./Example";
 import { blank, type Row, START, useRows } from "./list";
 import { NoArea, Sources } from "./Notes";
 import { Headline } from "./Headline";
 import { COLORS, initialOf, nameOf } from "./people";
-import { fromPoint, fromSearch, loadPlaces, locateMe, outside, type Spot } from "./place";
+import { fromPoint, fromSearch, locateMe, outside, type Spot } from "./place";
 import { DayPicker, KindPicker, ModePicker } from "./Pickers";
 import { PlaceSearch } from "./PlaceSearch";
 import { Results, Waiting } from "./Results";
@@ -20,13 +21,6 @@ import { ShareLinks } from "./ShareLinks";
 import { Stage } from "./Stage";
 
 type Answer = Found & { key: string; people: number[] };
-
-const EXAMPLE_NAMES = ["Ayşe", "Mehmet", "Can"];
-const EXAMPLE: Record<City, [string, Mode][]> = {
-  istanbul: [["Kadıköy", "transit"], ["Beylikdüzü", "car"], ["Şişli", "transit"]],
-  ankara: [["Keçiören", "car"], ["Etimesgut", "car"], ["Mamak", "car"]],
-  izmir: [["Karşıyaka", "transit"], ["Buca", "car"], ["Bornova", "transit"]],
-};
 
 export function Planner() {
   const [city, setCity] = useCity();
@@ -88,17 +82,14 @@ export function Planner() {
     setPeople([...list, blank(Math.max(...people.map((p) => p.id)) + 1, color, list.at(-1)!.mode)]);
   };
 
-  const example = async () => {
+  const example = () => {
     setNote("");
     setPicking(null);
-    const places = await loadPlaces(city).catch(() => null);
-    if (!places) return setNote("Bağlantı kurulamadı. İnternetini kontrol edip tekrar dene.");
     // Kişinin yazdığı adlar ve öbür şehirlerdeki yerler kalır.
     setPeople((rows) =>
-      EXAMPLE[city].map(([semt, mode], i) => {
-        const p = places.find((x) => x.name === semt && x.district === semt)!;
+      EXAMPLES[city].people.map((p, i) => {
         const row = rows[i] ?? blank(i + 1, COLORS[i]);
-        return { ...row, id: i + 1, color: COLORS[i], name: row.name || EXAMPLE_NAMES[i], mode, places: { ...row.places, [city]: fromSearch(city, p) } };
+        return { ...row, id: i + 1, color: COLORS[i], name: row.name || p.name, mode: p.mode, places: { ...row.places, [city]: fromSearch(city, { ...p, name: p.semt, district: p.semt }) } };
       }).concat(rows.slice(3).map((row, i) => ({ ...row, color: COLORS[i + 3] }))),
     );
   };
@@ -116,9 +107,7 @@ export function Planner() {
     <main>
       <Stage
         city={city}
-        people={people}
-        areas={areas}
-        selected={selected}
+        {...(!located.length && picking === null ? { ...exampleOnMap(city), selected: 0, movable: 0 } : { people, areas, selected })}
         pickingFor={pickingIndex >= 0 ? `${nameOf(people[pickingIndex], pickingIndex)} nereden geliyor?` : null}
         onCancel={() => setPicking(null)}
         onSelect={setSelected}
@@ -195,11 +184,6 @@ export function Planner() {
               Kişi ekle
             </button>
           )}
-          {!located.length && (
-            <button type="button" onClick={example}>
-              Örnekle dene
-            </button>
-          )}
           {located.length > 0 && (
             <>
               <Link href="/b/yeni">Grup linki oluştur</Link>
@@ -223,6 +207,8 @@ export function Planner() {
           </p>
         )}
         {note && <p className="note" role="alert">{note}</p>}
+
+        {!located.length && <Example city={city} onTry={example} />}
 
         {ready && <KindPicker value={kind} onChange={setKind} />}
         {ready && transit && <DayPicker value={day} onChange={setDay} />}
