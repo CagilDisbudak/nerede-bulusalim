@@ -2,6 +2,8 @@
 
 [![Test](https://github.com/CagilDisbudak/nerede-bulusalim/actions/workflows/test.yml/badge.svg)](https://github.com/CagilDisbudak/nerede-bulusalim/actions/workflows/test.yml)
 
+**Hemen dene / Live:** [nerede-bulusalim.vercel.app](https://nerede-bulusalim.vercel.app)
+
 ![İstanbul'da üç kişi için öneriler: Karaköy, Haseki Sultan ve Zincirlikuyu](docs/masaustu.png)
 
 > **In English:** Finds the fairest place to meet in İstanbul, Ankara or İzmir. It compares real travel times by car or
