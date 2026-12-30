@@ -270,6 +270,7 @@ export function Group({ id }: { id: string | null }) {
       />
       <section className="panel" aria-label="Grup buluşması">
         <Headline
+          home
           city={id && !meeting ? null : city}
           disabled={busy}
           onCity={
@@ -352,6 +353,18 @@ export function Group({ id }: { id: string | null }) {
           <p className="note" role="alert">
             {note || offline}
           </p>
+        )}
+
+        {!id && (
+          <section className="example" aria-labelledby="nasil">
+            <h2 id="nasil">Nasıl işliyor?</h2>
+            <ol className="steps">
+              <li>Adını ve nereden geleceğini ekle, linki al.</li>
+              <li>Linki arkadaşlarına gönder, herkes kendi yerini girsin.</li>
+              <li>Önerilen semtlere ve zamanlara birlikte oy verin.</li>
+              <li>Çoğunluk anlaşınca yer ve saat belli olur, takvimine eklersin.</li>
+            </ol>
+          </section>
         )}
 
         {meeting && (me || meeting.times.length > 0) && (

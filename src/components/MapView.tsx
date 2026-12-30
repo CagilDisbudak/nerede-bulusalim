@@ -31,6 +31,9 @@ const DARK = "(prefers-color-scheme: dark)";
 /** Harita CSS değişkenini tanımaz; o anki temadaki rengi okunur. */
 const shade = (color: string) => getComputedStyle(document.documentElement).getPropertyValue(color.slice(4, -1)).trim();
 
+const FIT = { padding: 64, maxZoom: 12.5 };
+const boundsOf = (points: [number, number][]) => points.reduce((b, p) => b.extend(p), new LngLatBounds(points[0], points[0]));
+
 /** Haritadaki işaret: yeri kaydırılırsa ince bir sap gerçek noktasını gösterir. */
 type Placed = { marker: Marker; stem: HTMLElement; half: number; r: number; weight: number };
 
@@ -66,6 +69,8 @@ export default function MapView(props: Props) {
   const map = useRef<MapLibre | null>(null);
   const markers = useRef<Placed[]>([]);
   const latest = useRef(props);
+  // Haritanın en son neye, hangi boyda sığdırıldığı; kişi haritayı kendisi kaydırınca null olur ve dokunulmaz.
+  const fitted = useRef<{ points: [number, number][]; w: number; h: number } | null>(null);
   useEffect(() => {
     latest.current = props;
   });
@@ -94,6 +99,17 @@ export default function MapView(props: Props) {
       drawLinks(m, latest.current);
     };
     theme.addEventListener("change", dress);
+    m.on("movestart", (e) => {
+      if ("originalEvent" in e && e.originalEvent) fitted.current = null;
+    });
+    // Pencere boyu değişince işaretler ekran dışında kalmasın. Telefonda adres çubuğunun açılıp kapanması sayılmaz.
+    m.on("resize", () => {
+      const last = fitted.current;
+      const { clientWidth: w, clientHeight: h } = m.getContainer();
+      if (!last || latest.current.picking || Math.max(Math.abs(w - last.w), Math.abs(h - last.h)) < 60) return;
+      fitted.current = { ...last, w, h };
+      m.fitBounds(boundsOf(last.points), { ...FIT, duration: 0 });
+    });
     m.on("zoom", () => arrange(m, markers.current));
     m.on("load", () => {
       for (const layer of m.getStyle().layers)
@@ -192,11 +208,13 @@ export default function MapView(props: Props) {
   const frameKey = JSON.stringify(frame);
   useEffect(() => {
     const points = JSON.parse(frameKey) as [number, number][];
-    if (!map.current || !points.length) return;
-    const bounds = points.reduce((b, p) => b.extend(p), new LngLatBounds(points[0], points[0]));
-    map.current.resize(); // telefonda ilk yer eklenince harita büyür; yeni boya göre sığdır
+    const m = map.current;
+    fitted.current = null;
+    if (!m || !points.length) return;
+    m.resize(); // telefonda ilk yer eklenince harita büyür; yeni boya göre sığdır
+    fitted.current = { points, w: m.getContainer().clientWidth, h: m.getContainer().clientHeight };
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    map.current.fitBounds(bounds, { padding: 64, maxZoom: 12.5, duration: calm ? 0 : 700 });
+    m.fitBounds(boundsOf(points), { ...FIT, duration: calm ? 0 : 700 });
   }, [frameKey]);
 
   // Yer seçilirken şehir görünsün; harita önceki kişinin semtine yakınlaşmış olabilir.

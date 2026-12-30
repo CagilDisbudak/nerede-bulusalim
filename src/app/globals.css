@@ -67,12 +67,17 @@ ul, ol { list-style: none; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-main { display: grid; grid-template-columns: 440px 1fr; height: 100dvh; }
+main { display: grid; grid-template-columns: clamp(380px, 42vw, 440px) 1fr; height: 100dvh; }
 .panel { grid-column: 1; grid-row: 1; overflow-y: auto; padding: 0 var(--side) 32px; border-right: 1px solid var(--line); }
 .stage { grid-column: 2; grid-row: 1; position: relative; min-width: 0; }
 /* .stage öneki, MapLibre'nin kendi position kuralını geçmek için */
 .stage .map { position: absolute; inset: 0; background: var(--water); }
 .map.picking .maplibregl-canvas-container { cursor: crosshair; }
+
+@media (min-width: 1500px) {
+  :root { --side: 32px; }
+  main { grid-template-columns: clamp(460px, 28vw, 560px) 1fr; }
+}
 
 /* Başlık bandı */
 .band { margin: 0 calc(-1 * var(--side)) 16px; padding: 18px var(--side) 16px; background: var(--band); color: #fff; }
@@ -84,6 +89,8 @@ main { display: grid; grid-template-columns: 440px 1fr; height: 100dvh; }
 .band select:focus-visible { outline-color: #fff; }
 .band option { font: 400 16px var(--font-text), sans-serif; color: var(--ink); background: var(--paper); }
 .band p { margin-top: 6px; color: #f9e3f1; }
+.band > a { display: inline-block; margin: -10px 0 2px; padding: 8px 0; color: #f9e3f1; font-weight: 700; text-underline-offset: 4px; }
+.band > a:focus-visible { outline-color: #fff; }
 
 h2 { margin: 28px 0 6px; font: 800 36px/1 var(--font-sign), sans-serif; }
 
@@ -139,6 +146,9 @@ h2 { margin: 28px 0 6px; font: 800 36px/1 var(--font-sign), sans-serif; }
 .answer b { font: 800 46px/1 var(--font-sign), sans-serif; color: var(--accent); }
 .answer .gap { margin-left: auto; }
 .example .middle { margin-top: 8px; }
+.steps { counter-reset: adim; margin-top: 12px; }
+.steps li { counter-increment: adim; display: grid; grid-template-columns: 34px 1fr; gap: 10px; padding: 7px 0; text-wrap: pretty; }
+.steps li::before { content: counter(adim); font: 800 28px/1 var(--font-sign), sans-serif; color: var(--accent); }
 .example button { margin-top: 16px; background: var(--paper); }
 
 /* Karar */

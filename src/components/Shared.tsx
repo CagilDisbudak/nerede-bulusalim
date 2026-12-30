@@ -62,7 +62,7 @@ export function Shared() {
     <main>
       <Stage city={shared.city} people={list} areas={areas} selected={0} movable={0} pickingFor={null} onCancel={nothing} onSelect={nothing} onMove={nothing} onPoint={nothing} />
       <section className="panel" aria-label="Gönderilen öneri">
-        <Headline city={shared.city}>Sana bir buluşma yeri önerildi. Herkesin yolu ne kadar sürüyor, aşağıda.</Headline>
+        <Headline home city={shared.city}>Sana bir buluşma yeri önerildi. Herkesin yolu ne kadar sürüyor, aşağıda.</Headline>
         <ul className="people">
           {list.map((p, i) => (
             <li key={p.id}>

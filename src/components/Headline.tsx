@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { CITIES, type City, CITY_KEYS } from "@/lib/cities";
 
@@ -7,13 +8,16 @@ type Props = {
   /** Verilirse şehir başlığın içinden değiştirilir. */
   onCity?: (city: City) => void;
   disabled?: boolean;
+  /** Ana sayfa dışındaki sayfalarda geri dönüş linki. */
+  home?: boolean;
   children: ReactNode;
 };
 
 /** Sayfanın başlık bandı; şehir seçimi cümlenin bir parçasıdır. */
-export function Headline({ city, onCity, disabled, children }: Props) {
+export function Headline({ city, onCity, disabled, home, children }: Props) {
   return (
     <header className="band">
+      {home && <Link href="/">Ana sayfa</Link>}
       <h1>
         {city && onCity ? (
           <select aria-label="Şehir" value={city} disabled={disabled} onChange={(e) => onCity(e.target.value as City)}>
