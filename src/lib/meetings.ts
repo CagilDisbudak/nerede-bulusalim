@@ -137,7 +137,8 @@ export async function viewMeeting(db: Db, id: string, key: string | null, rank: 
   let failed = false;
   if (rows.length >= MIN_PEOPLE) {
     // Yalnızca birinin yeri ya da ulaşımı veya mekan türü değişince yeniden sıralanır; sonuç buluşmayla saklanır.
-    const key = `${meeting.city};${meeting.kind};${meeting.day};${rows.map((p) => `${p.lat},${p.lon},${p.mode}`).join(";")}`;
+    // Baştaki 2, sonucun biçimidir: biçim değişince artırılır, eski kayıtlı sonuçlar yeniden hesaplanır.
+    const key = `2;${meeting.city};${meeting.kind};${meeting.day};${rows.map((p) => `${p.lat},${p.lon},${p.mode}`).join(";")}`;
     if (meeting.ranked_for === key && meeting.ranked) areas = meeting.ranked;
     else {
       try {

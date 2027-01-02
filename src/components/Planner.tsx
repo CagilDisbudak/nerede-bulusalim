@@ -38,7 +38,8 @@ export function Planner() {
   const ready = located.length >= MIN_PEOPLE;
   const key = ready ? located.map((p) => `${p.id}:${p.place!.lat.toFixed(3)},${p.place!.lon.toFixed(3)},${p.mode}`).join(";") : "";
   const transit = located.some((p) => p.mode === "transit");
-  const asked = `${key}#${kind}#${transit && day}#${retry}`; // herkes araçlaysa gün sonucu değiştirmez
+  const daily = transit || CITIES[city].traffic; // trafik verisi yoksa ve herkes araçlaysa gün sonucu değiştirmez
+  const asked = `${key}#${kind}#${daily && day}#${retry}`;
   const current = answer && answer.key === asked ? answer : null;
 
   useEffect(() => {
@@ -211,7 +212,7 @@ export function Planner() {
         {!located.length && <Example city={city} onTry={example} />}
 
         {ready && <KindPicker value={kind} onChange={setKind} />}
-        {ready && transit && <DayPicker value={day} onChange={setDay} />}
+        {ready && daily && <DayPicker value={day} onChange={setDay} />}
 
         <div aria-live="polite" aria-busy={ready && !current}>
           {ready && !current && <Waiting people={located} />}

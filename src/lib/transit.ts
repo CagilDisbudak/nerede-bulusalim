@@ -1,9 +1,10 @@
 import type { City } from "./cities";
 import { areaKey } from "./rank";
-import type { Day, Place, Point, Ride } from "./types";
+import type { Day, Leg, Place, Point } from "./types";
 
 // Tablolar scripts/build-transit.mjs ile önceden hesaplanır: şehir karelere bölünür, her kare için bölge başına
-// 1 bayt dakika ve 3 bayt yol numarası tutulur. Yol, ortak bir listede [hat, inilecek durak, sonraki] zinciridir.
+// 1 bayt dakika ve 3 bayt yol numarası tutulur. Yol, ortak bir listede [hat, inilecek durak, sonraki] zinciridir;
+// durak numarasının üst 16 bitinde ücretin bağlı olduğu durak ya da km sayısı durur.
 type Data = {
   cell: { lat: number; lon: number };
   areas: string[];
@@ -55,11 +56,13 @@ function open(data: Data) {
       return weight ? Math.round((near.reduce((sum, c) => sum + minutes[c.at] * c.weight, 0) / weight) * 60) : null;
     },
     /** En yakın karenin yolu. Boş liste: yürüyerek. */
-    rides(p: Point, area: Place): Ride[] {
+    legs(p: Point, area: Place): Leg[] {
       const [best] = corners(p, area).sort((a, b) => b.weight - a.weight);
-      const list: Ride[] = [];
-      for (let id = best ? routes.readUIntLE(best.at * 3, 3) : 0; id; id = nodes[(id - 1) * 3 + 2])
-        list.push({ line: data.lines[nodes[(id - 1) * 3]], to: data.stops[nodes[(id - 1) * 3 + 1]] });
+      const list: Leg[] = [];
+      for (let id = best ? routes.readUIntLE(best.at * 3, 3) : 0; id; id = nodes[(id - 1) * 3 + 2]) {
+        const stop = nodes[(id - 1) * 3 + 1];
+        list.push({ line: data.lines[nodes[(id - 1) * 3]], to: data.stops[stop & 0xffff], units: stop >>> 16 });
+      }
       return list;
     },
   };

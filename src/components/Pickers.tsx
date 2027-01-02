@@ -21,11 +21,11 @@ export function KindPicker({ value, disabled, onChange }: Props<Kind>) {
 }
 
 export const DAY_LABELS: Record<Day, string> = { weekday: "Hafta içi akşam", weekend: "Hafta sonu" };
-/** Toplu taşımayla gelen varsa: süreler hangi günün seferlerine göre. */
+/** Süreler hangi günün seferlerine ve trafiğine göre. */
 export function DayPicker({ value, disabled, onChange }: Props<Day>) {
   return (
     <fieldset className="days" disabled={disabled}>
-      <legend className="hidden">Toplu taşıma hangi güne göre hesaplansın?</legend>
+      <legend className="hidden">Süreler hangi güne göre hesaplansın?</legend>
       {DAYS.map((day) => (
         <label key={day}>
           <input type="radio" name="day" checked={value === day} onChange={() => onChange(day)} />

@@ -35,13 +35,13 @@ const Rides = ({ rides }: { rides: Ride[] }) => (
     {rides.map(({ line, to }, i) => (
       <span key={i}>
         <b className="line" style={lineStyle(line)}>{line}</b> ile {to}
-        {i < rides.length - 1 && ","}
+        {i < rides.length - 1 && ", "}
       </span>
     ))}
   </span>
 );
 
-/** Kişi başına bir çubuk: ne kadar sürüyor, hangi hatlarla. longest: çubukların ölçeği. */
+/** Kişi başına bir çubuk: ne kadar sürüyor, hangi yolla, yaklaşık kaç lira. longest: çubukların ölçeği. */
 export const Bars = ({ people, area, longest }: { people: Person[]; area: RankedArea; longest: number }) => (
   <ul className="bars">
     {people.map((p, k) => (
@@ -54,7 +54,15 @@ export const Bars = ({ people, area, longest }: { people: Person[]; area: Ranked
           {minutes(area.seconds[k])}
           <small> dk</small>
         </span>
-        {area.rides[k] && <Rides rides={area.rides[k]} />}
+        <span className="how">
+          {area.costs[k] > 0 && (
+            <span className="cost">
+              <span aria-hidden="true">≈</span>
+              <span className="hidden">yaklaşık</span> {area.costs[k]} TL
+            </span>
+          )}
+          {area.rides[k] ? <Rides rides={area.rides[k]} /> : <>{area.km[k] || "1’den az"} km{area.tolls[k] && ", köprü/tünel hariç"}</>}
+        </span>
       </li>
     ))}
   </ul>

@@ -3,7 +3,7 @@ import { parseEntry, rankFor } from "./api";
 import { calendar, decide } from "./decision";
 import type { Meeting, RankedArea } from "./types";
 
-const area = (name: string): RankedArea => ({ name, district: "Şişli", lat: 41.06, lon: 28.99, counts: { cafe: 10, restaurant: 10, bar: 0, park: 0, cinema: 0 }, venues: [], seconds: [], rides: [] });
+const area = (name: string): RankedArea => ({ name, district: "Şişli", lat: 41.06, lon: 28.99, counts: { cafe: 10, restaurant: 10, bar: 0, park: 0, cinema: 0 }, venues: [], seconds: [], rides: [], km: [], costs: [], tolls: [] });
 const person = (slot: number, vote: string | null): Meeting["people"][number] => ({ slot, name: `${slot}`, label: "", lat: 41, lon: 29, mode: "car", vote });
 const areas = [area("Bomonti"), area("Zincirlikuyu")];
 const [B, Z] = ["Bomonti|Şişli", "Zincirlikuyu|Şişli"];
@@ -48,15 +48,17 @@ describe("karışık ulaşım", () => {
   const kadikoy = { lat: 40.991, lon: 29.029 }, sisli = { lat: 41.063, lon: 28.992 };
 
   it("yol servisine yalnızca arabayla gelen gider, süreler kişi sırasını korur", async () => {
-    const ask = vi.fn<(url: string) => Promise<Response>>(async () => Response.json({ code: "Ok", durations: [Array(77).fill(600)] }));
+    const ask = vi.fn<(url: string) => Promise<Response>>(async () => Response.json({ code: "Ok", durations: [Array(77).fill(600)], distances: [Array(77).fill(10_000)] }));
     vi.stubGlobal("fetch", ask);
     const best = await rankFor("istanbul", [{ ...kadikoy, mode: "transit" }, { ...sisli, mode: "car" }], "all", "weekday");
     expect(ask).toHaveBeenCalledTimes(1);
     expect(ask.mock.calls[0][0]).toContain("28.992,41.063");
     expect(ask.mock.calls[0][0]).not.toContain("29.029,40.991");
     for (const a of best) {
-      expect(a.seconds[1]).toBe(600);
-      expect(a.seconds[0]).not.toBe(600);
+      expect(a.seconds[1]).toBeGreaterThan(600); // trafik
+      expect(a.seconds[1]).toBeLessThan(600 * 4);
+      expect(a.km).toEqual([null, 10]);
+      expect(a.costs).toEqual([expect.any(Number), 55]);
       expect(a.rides).toEqual([expect.any(Array), null]);
     }
   });

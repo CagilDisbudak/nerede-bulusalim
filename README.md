@@ -4,11 +4,11 @@
 
 **Hemen dene / Live:** [nerede-bulusalim.vercel.app](https://nerede-bulusalim.vercel.app)
 
-![İstanbul'da üç kişi için öneriler: Karaköy, Haseki Sultan ve Zincirlikuyu](docs/masaustu.png)
+![İstanbul'da üç kişi için öneri: Üsküdar, herkesin süresi ve yaklaşık ücretiyle](docs/masaustu.png)
 
 > **In English:** Finds the fairest place to meet in İstanbul, Ankara or İzmir. It compares real travel times by car or
-> public transport for 2-8 people, instead of picking the midpoint on the map. Works alone or with a group link, no
-> sign-up. Built with Next.js, React, TypeScript, MapLibre and Postgres. Public transport times are precomputed from
+> public transport for 2-8 people, instead of picking the midpoint on the map. Shows what each trip roughly costs, and
+> uses typical evening and weekend traffic in İstanbul. Works alone or with a group link, no sign-up. Built with Next.js, React, TypeScript, MapLibre and Postgres. Public transport times are precomputed from
 > open timetable data with a small routing script in this repo.
 
 Arkadaşlarının geldiği yerleri ekle, İstanbul, Ankara ya da İzmir'de **yolu en adil paylaştıran** semtleri gör. Haritadaki orta nokta
@@ -20,7 +20,10 @@ Arkadaşlarının geldiği yerleri ekle, İstanbul, Ankara ya da İzmir'de **yol
   sonra zamanı ve semti birlikte seçin. Üyelik yok.
 - **Araçla ya da toplu taşımayla:** herkes kendi ulaşımını seçer, karışık olabilir. Toplu taşımada
   süreyle birlikte binilecek hatlar da görünür ("**Marmaray** ile Yenikapı, **M2** ile Taksim"). Ankara'da yalnızca araç var.
-- **Hafta içi ya da hafta sonu:** toplu taşıma süreleri hafta içi akşamına ya da hafta sonuna göre gösterilir. Grupta
+- **Trafik (İstanbul):** araba süreleri hafta içi akşam ya da cumartesi öğleden sonra trafiğinin ortalamasına göredir.
+  Canlı trafik değildir. Ankara ve İzmir'de ücretsiz bir kaynak bulunamadığı için araba süreleri trafiksizdir.
+- **Maliyet:** herkesin altında tek yön yaklaşık ücret yazar: tam bilet ya da benzin. Yalnızca bilgidir, sıralamayı değiştirmez.
+- **Hafta içi ya da hafta sonu:** süreler hafta içi akşamına ya da hafta sonuna göre gösterilir. Grupta
   önerilen zaman hafta sonuna denk geliyorsa sayfa geçişi kendisi önerir.
 - **Durak arama:** semt ve mahallelerin yanında metro istasyonu, iskele ve otobüs durağı da aranır (Ankara'da yalnızca semtler).
 - **Haritada yol:** araçla gelenin geçeceği yol çizilir. Toplu taşımayla gelen noktalı düz çizgiyle bağlanır.
@@ -34,7 +37,8 @@ Arkadaşlarının geldiği yerleri ekle, İstanbul, Ankara ya da İzmir'de **yol
   <img src="docs/telefon-oneri.png" width="260" alt="Linkle gönderilen öneriyi açan kişinin gördüğü sayfa">
 </p>
 
-> Sınırlar: 2-8 kişi, herkes aynı şehirde, tahmini süreler. Araç süreleri trafiksizdir; toplu taşıma hafta içi akşam ya da
+> Sınırlar: 2-8 kişi, herkes aynı şehirde, tahmini süreler. Araç süreleri İstanbul'da geçmiş trafik ortalamasıdır, Ankara ve
+> İzmir'de trafiksizdir; toplu taşıma hafta içi akşam ya da
 > cumartesi öğleden sonra seferlerine göredir (pazar daha seyrek olabilir), minibüs ve dolmuşu içermez.
 
 ## Çalıştır
@@ -54,13 +58,15 @@ bilgisayarında `.data` klasöründeki gömülü Postgres'te ([PGlite](https://p
 | `npm run build` | Yayın derlemesi |
 | `npm run data` | Semt ve mekân verisini OpenStreetMap'ten yeniden hazırlar (tazelemek için önce `.cache` klasörünü sil) |
 | `npm run transit` | Toplu taşıma süre tablosunu yeniden hesaplar (tazelemek için önce `.cache/transit` klasörünü sil). `npm run data` sonrasında da çalıştır |
-| `npm run example` | İlk ekrandaki örneği açık olan uygulamadan yeniden hesaplar; `transit` sonrasında çalıştır |
+| `npm run traffic` | İstanbul trafik tablosunu yeniden hesaplar (yaklaşık 1 dakika). `npm run data` sonrasında da çalıştır |
+| `npm run example` | İlk ekrandaki örneği açık olan uygulamadan yeniden hesaplar; `transit`, `traffic` ya da fiyat değişikliği sonrasında çalıştır |
 
 ## Nasıl karar veriyor?
 
 1. OpenStreetMap'teki kafe ve restoranlardan, çevresinde yeterince mekân olan buluşma bölgeleri çıkarılır: İstanbul'da
    77, Ankara ve İzmir'de 41'er. Bu iki şehir haritada daha seyrek işlendiği için eşik düşüktür (14 yerine 6 mekân).
-2. Her kişiden her bölgeye yol süresi bulunur: araç için OSRM'den, toplu taşıma için hazır tablodan.
+2. Her kişiden her bölgeye yol süresi bulunur: araç için OSRM'den (İstanbul'da trafik katsayısıyla
+   çarpılarak), toplu taşıma için hazır tablodan.
 3. **En uzun yolu en kısa yapan** bölge öne geçer; yakın sonuçlarda ortalama süreye bakılır. Mekânı bol semtler en çok
    3 dakikalık bir avantaj alır. Tür seçildiyse o türden yeterince mekânı olmayan semt önerilmez: en az
    5 kafe ya da restoran, 2 bar, 1 park ya da sinema.
@@ -102,6 +108,36 @@ olduğu için kullanılmadı. İzinli veri bulunursa `scripts/build-transit.mjs`
 M7'nin Mecidiyeköy-Çağlayan arası onarım nedeniyle kapalı; yerine ring otobüsü hesaba katıldı. Hat açılınca tabloyu
 yeniden hesapla.
 
+## Trafik (İstanbul)
+
+OSRM boş yola göre süre verir. [`scripts/build-traffic.mjs`](scripts/build-traffic.mjs) bunun iş çıkışında kaç katına
+çıktığını hesaplar ve sonucu `src/data/istanbul/traffic.json` dosyasına yazar:
+
+1. İBB'nin [saatlik trafik yoğunluk verisinden](https://data.ibb.gov.tr/dataset/hourly-traffic-density-data-set) (Kasım ve
+   Aralık 2024) her kare için gece hızının 18:00-20:00 ve cumartesi 12:00-18:00 hızına oranı bulunur.
+2. OpenStreetMap'teki ana yol ağında her buluşma bölgesine boş yolda ve trafikte en hızlı yol ayrı ayrı aranır. İkisinin
+   oranı saklanır: 2.250 kareden 77 bölgeye, ortancası hafta içi 1,7, cumartesi 1,5.
+3. Şehir içi caddelerde gece ölçülen hız, OSRM'in varsaydığının 0,7'si çıktı. Katsayı bu farkı da içerir.
+
+Veri bir karedeki bütün yolların ortalamasıdır ve yönü ayırmaz. Bu yüzden sabah ve akşam ters yönler arasındaki farkı,
+kazaları ve o günkü durumu bilmez. Haritadaki çizgi boş yoldaki en hızlı yoldur. Otobüs süreleri bu hesaba girmez.
+
+## Maliyet
+
+Fiyatlar [`src/lib/cost.ts`](src/lib/cost.ts) içinde elle tutulur, son güncelleme 2 Ocak 2027. Zam gelince oradaki
+sayıları ve `PRICED` tarihini değiştirip `npm run example` çalıştır.
+
+| | Nasıl hesaplanır | Kaynak |
+|---|---|---|
+| Araba | 100 km'de 7 litre benzin, litresi İstanbul'da 77,50, Ankara'da 78,60, İzmir'de 78,90 TL | 2 Ocak 2027 haberleri |
+| İstanbul | Tam 46,20 TL; aktarmalar 34,40, 26,42 ve 17,18 TL | [Metro İstanbul](https://www.metro.istanbul/SeferDurumlari/BiletUcretleri), 20 Temmuz 2026 tarifesi |
+| Metrobüs, Marmaray | Durak ve istasyon sayısına göre | [Metro Durak](https://metrodurak.com/istanbul-toplu-tasima-ucretleri) (resmi değil) |
+| Vapur (İstanbul) | Mesafeye göre yaklaşık; Adalar 151,23 TL | [Şehir Hatları](https://sehirhatlari.istanbul/tr/ucret-tarifeleri) |
+| İzmir | Tam 35 TL, 90 dakika aktarma; İZBAN ve uzak hatlar mesafeye göre | [İzmirim Kart](https://www.izmirimkart.com.tr/tarife-ve-ucretlendirme), 1 Nisan 2026 tarifesi |
+
+Köprü ve tünel ücreti eklenmez; araçla karşıya geçen kişinin altında hariç olduğu yazar. Otopark, öğrenci ve diğer indirimler, abonmanlar ve İzmir'in 19:00-20:00 yarım tarifesi dahil
+değildir. Marmaray'a aktarmada indirim olup olmadığı doğrulanamadı, indirimsiz sayılır. Özel vapurların ücreti farklı olabilir.
+
 ## Gizlilik
 
 - Konumlar yaklaşık 100 metreye yuvarlanıp, isimsiz olarak, yol sürelerini hesaplayan OSRM sunucusuna gönderilir. Toplu taşımayla
@@ -132,7 +168,7 @@ kurup adresini `OSRM_URL` ortam değişkenine yaz (bkz. [`.env.example`](.env.ex
 Harita verisi © [OpenStreetMap](https://www.openstreetmap.org/copyright) katkıcıları (ODbL). Harita görünümü
 [OpenFreeMap](https://openfreemap.org), araç süreleri [OSRM](https://project-osrm.org).
 
-Toplu taşıma tarifeleri [İBB Açık Veri Portalı](https://data.ibb.gov.tr/dataset/iett-gtfs-verisi) ve Metro İstanbul,
+Toplu taşıma tarifeleri ve trafik yoğunluğu [İBB Açık Veri Portalı](https://data.ibb.gov.tr/dataset/iett-gtfs-verisi) ve Metro İstanbul,
 [İBB Açık Veri Lisansı](https://data.ibb.gov.tr/license) ile. Atıf 4.0 Uluslararası (CC BY 4.0) kapsamında lisanslanan
 kamu sektörü bilgilerini içerir.
 

@@ -390,7 +390,7 @@ export function Group({ id }: { id: string | null }) {
                 }}
               />
             )}
-            {me && people.some((p) => p.mode === "transit") && (
+            {me && (CITIES[city].traffic || people.some((p) => p.mode === "transit")) && (
               <>
                 <DayPicker value={meeting.day} disabled={busy} onChange={changeDay} />
                 {leadDay && leadDay !== meeting.day && (

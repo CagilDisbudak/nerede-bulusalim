@@ -15,7 +15,7 @@ type Example = {
 export const EXAMPLES = examples as unknown as Record<City, Example>;
 
 const STORY: Record<City, string> = {
-  istanbul: "Ayşe Kadıköy’den, Mehmet Beylikdüzü’nden, Can Şişli’den gelsin. En adil yer:",
+  istanbul: "Ayşe Kartal’dan, Mehmet Bakırköy’den, Can Beşiktaş’tan gelsin. En adil yer:",
   ankara: "Ayşe Keçiören’den, Mehmet Etimesgut’tan, Can Mamak’tan gelsin. En adil yer:",
   izmir: "Ayşe Karşıyaka’dan, Mehmet Buca’dan, Can Bornova’dan gelsin. En adil yer:",
 };

@@ -9,7 +9,9 @@ const CACHE_LIMIT = 500;
 
 const STEP_M = 20; // çizgide bundan sık nokta ekranda fark edilmez
 
-type Table = (number | null)[][];
+type Matrix = (number | null)[][];
+/** [kişi][bölge]: süre (saniye, trafiksiz) ve yol (metre). */
+type Table = { seconds: Matrix; metres: Matrix };
 let nextSlot = 0;
 
 /** Aynı anda gelen aynı istekler tek çağrıyı bekler; hata saklanmaz. */
@@ -43,15 +45,15 @@ async function ask<T>(path: string, patience: number): Promise<T> {
 }
 const join = (points: Point[]) => points.map((p) => `${p.lon},${p.lat}`).join(";");
 
-/** Her kişiden her bölgeye araçla yol süresi (saniye, trafiksiz). */
+/** Her kişiden her bölgeye araç yolu. */
 export function travelTable(people: Point[], areas: Point[]): Promise<Table> {
   return tables(join(people), async () => {
     const sources = people.map((_, i) => i).join(";");
     const destinations = areas.map((_, i) => i + people.length).join(";");
-    const query = `sources=${sources}&destinations=${destinations}&annotations=duration`;
-    const body = await ask<{ durations?: Table }>(`table/v1/driving/${join([...people, ...areas])}?${query}`, 6000);
-    if (!body.durations) throw new Error("Yol servisi süre vermedi");
-    return body.durations;
+    const query = `sources=${sources}&destinations=${destinations}&annotations=duration,distance`;
+    const body = await ask<{ durations?: Matrix; distances?: Matrix }>(`table/v1/driving/${join([...people, ...areas])}?${query}`, 6000);
+    if (!body.durations || !body.distances) throw new Error("Yol servisi süre vermedi");
+    return { seconds: body.durations, metres: body.distances };
   });
 }
 

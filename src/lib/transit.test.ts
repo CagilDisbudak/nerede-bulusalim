@@ -22,7 +22,7 @@ beforeAll(async () => {
 const from = (city: City, name: string, district = name) => PLACES[city].find((p) => p.name === name && p.district === district)!;
 const to = (city: City, name: string, district = name) => AREAS[city].find((a) => a.name === name && a.district === district)!;
 const minutes = (city: "istanbul" | "izmir", a: Point, b: Area) => (tables[city].seconds(a, b) ?? NaN) / 60;
-const lines = (city: "istanbul" | "izmir", a: Point, b: Area) => tables[city].rides(a, b).map((r) => r.line);
+const lines = (city: "istanbul" | "izmir", a: Point, b: Area) => tables[city].legs(a, b).map((r) => r.line);
 
 describe("toplu taşıma tablosu", () => {
   it("semt verisiyle aynı bölgeleri içerir", () => {
@@ -61,7 +61,7 @@ describe("toplu taşıma tablosu", () => {
   });
   it("binilecek hatları sırasıyla verir", () => {
     expect(lines("istanbul", { lat: 41.066, lon: 28.993 }, to("istanbul", "Kadıköy"))).toContain("Metrobüs");
-    expect(tables.istanbul.rides(from("istanbul", "Yenikapı", "Fatih") ?? { lat: 41.005, lon: 28.951 }, to("istanbul", "Taksim", "Beyoğlu"))).toEqual([{ line: "M2", to: "Taksim" }]);
+    expect(tables.istanbul.legs(from("istanbul", "Yenikapı", "Fatih") ?? { lat: 41.005, lon: 28.951 }, to("istanbul", "Taksim", "Beyoğlu"))).toEqual([{ line: "M2", to: "Taksim", units: 0 }]);
     expect(lines("izmir", from("izmir", "Aliağa"), to("izmir", "Alsancak", "Konak"))).toEqual(["İZBAN"]);
   });
   it("hafta sonu ayrı bir tablodur", () => {
@@ -72,7 +72,7 @@ describe("toplu taşıma tablosu", () => {
     for (const city of ["istanbul", "izmir"] as const)
       for (const place of PLACES[city].filter((_, i) => i % 9 === 0))
         for (const [area, table] of AREAS[city].flatMap((a) => [[a, tables[city]], [a, weekend[city]]] as const)) {
-          const rides = table.rides(place, area);
+          const rides = table.legs(place, area);
           expect(rides.length).toBeLessThan(9);
           rides.forEach((r, i) => {
             if (!r.line || !r.to || r.line === rides[i - 1]?.line) throw new Error(`${place.name} > ${area.name}: ${JSON.stringify(rides)}`);

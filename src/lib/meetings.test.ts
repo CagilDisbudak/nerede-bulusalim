@@ -8,7 +8,7 @@ import type { RankedArea } from "./types";
 
 const ayse = { name: "Ayşe", lat: 40.987, lon: 29.028, mode: "car" as const };
 const can = { name: "Can", lat: 41.061, lon: 28.987, mode: "car" as const };
-const area: RankedArea = { name: "Moda", district: "Kadıköy", lat: 40.98, lon: 29.02, counts: { cafe: 10, restaurant: 10, bar: 0, park: 0, cinema: 0 }, venues: [], seconds: [300, 900], rides: [null, null] };
+const area: RankedArea = { name: "Moda", district: "Kadıköy", lat: 40.98, lon: 29.02, counts: { cafe: 10, restaurant: 10, bar: 0, park: 0, cinema: 0 }, venues: [], seconds: [300, 900], rides: [null, null], km: [3, 9], costs: [15, 50], tolls: [false, false] };
 const rank = vi.fn(async () => [area]);
 let lite: PGlite;
 let db: Db;

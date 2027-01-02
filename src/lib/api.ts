@@ -1,10 +1,12 @@
 import { CITIES, type City, CITY_KEYS, CITY_NAMES } from "./cities";
+import { crosses, driveCost, rideCost } from "./cost";
 import { AREAS, PLACES } from "./data";
 import { NoDatabase } from "./db";
-import { placeIn } from "./geo";
+import { placeIn, nearest } from "./geo";
 import type { Entry } from "./meetings";
 import { travelTable } from "./osrm";
 import { areaKey, rankAreas } from "./rank";
+import { trafficOf } from "./traffic";
 import { transitOf } from "./transit";
 import { type Day, DAYS, type Kind, KINDS, MAX_DAYS_AHEAD, type Mode, MODES, type Point, type RankedArea, type Traveller } from "./types";
 
@@ -14,17 +16,31 @@ export const fail = (status: number, error: string) => Response.json({ error }, 
 export async function rankFor(city: City, people: Traveller[], kind: Kind, day: Day, only?: string): Promise<RankedArea[]> {
   const all = AREAS[city];
   const drivers = people.filter((p) => p.mode === "car");
-  const [byCar, transit] = await Promise.all([
-    drivers.length ? travelTable(drivers, all) : [],
+  const [byCar, traffic, transit] = await Promise.all([
+    drivers.length ? travelTable(drivers, all) : null,
+    drivers.length ? trafficOf(city) : null,
     drivers.length < people.length ? transitOf(city, day) : null,
   ]);
-  const table = people.map((p) => (p.mode === "car" ? byCar[drivers.indexOf(p)] : all.map((a) => transit!.seconds(p, a))));
+  const table = people.map((p) => {
+    if (p.mode === "transit") return all.map((a) => transit!.seconds(p, a));
+    const free = byCar!.seconds[drivers.indexOf(p)];
+    const factor = traffic?.(p, day);
+    return factor ? free.map((s, i) => s && Math.round(s * factor(all[i]))) : free;
+  });
   const asked = all.findIndex((a) => areaKey(a) === only);
   const ranked = only === undefined ? rankAreas(all, table, kind) : asked < 0 ? [] : rankAreas([all[asked]], table.map((row) => [row[asked]]), kind);
-  return ranked.map((area) => ({
-    ...area,
-    rides: people.map((p) => (p.mode === "car" ? null : transit!.rides(p, area))),
-  }));
+  return ranked.map((area) => {
+    const column = all.findIndex((a) => areaKey(a) === areaKey(area));
+    const legs = people.map((p) => (p.mode === "car" ? null : transit!.legs(p, area)));
+    const metres = people.map((p) => (p.mode === "car" ? (byCar!.metres[drivers.indexOf(p)][column] ?? 0) : null));
+    return {
+      ...area,
+      rides: legs.map((list) => list && list.map(({ line, to }) => ({ line, to }))),
+      km: metres.map((m) => (m === null ? null : Math.round(m / 1000))),
+      costs: people.map((_, i) => (legs[i] ? rideCost(city, legs[i]) : driveCost(city, metres[i]!))),
+      tolls: people.map((p) => p.mode === "car" && crosses(city, nearest(p, PLACES[city]).district, area.district)),
+    };
+  });
 }
 
 /** Noktanın bulunduğu şehir; desteklenen şehirlerin dışındaysa null. */

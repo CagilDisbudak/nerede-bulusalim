@@ -466,15 +466,39 @@ const numbered = () => {
 };
 const lineIds = numbered(), stopIds = numbered(), routeIds = numbered();
 routeIds.of("");
-const firstLine = [];
+const parts = []; // yol parçası: { line, stop, units, next }
+// Ücreti mesafeye bağlı hatlar: metrobüs ve Marmaray'da durak sayısı, vapur, İZBAN ve aşağıdaki ESHOT hatlarında km.
+// Adalar vapuru 0 yazılır. Ücretler src/lib/cost.ts içinde.
+const BY_KM = new Set("602 608 661 675 684 727 750 756 796 800 801 803 909 966 975 981 982 983 984 985 986 987 988 660 697 806 858".split(" "));
+const ISLANDS = { south: 40.84, north: 40.925, west: 29.03, east: 29.145 };
+const onIsland = (s) => s.lat > ISLANDS.south && s.lat < ISLANDS.north && s.lon > ISLANDS.west && s.lon < ISLANDS.east;
+function unitsOf(on, off) {
+  const trip = trips[legTrip[on]], name = lineName(trip.name);
+  const first = legs[on][2], last = legs[off][2] + 1;
+  if (name === "Metrobüs" || name === "Marmaray") return last - first;
+  const ferry = name === "Vapur";
+  if (!ferry && name !== "İZBAN" && !(city === "izmir" && BY_KM.has(name))) return 0;
+  const at = trip.stops.slice(first, last + 1).map((s) => stops[s]);
+  if (ferry && city === "istanbul" && (onIsland(at[0]) || onIsland(at.at(-1)))) return 0;
+  return Math.max(1, Math.round(at.slice(1).reduce((sum, s, i) => sum + metres(at[i], s), 0) / 1000));
+}
 /** Yol düğümünü ortak listeye yazar; aynı hatta devam eden aktarmalar tek satır olur. */
 function publish(r, seen) {
   if (!r) return 0;
   if (seen.has(r)) return seen.get(r);
-  const next = publish(rideNext[r], seen);
+  let next = publish(rideNext[r], seen);
   const line = lineIds.of(lineName(trips[legTrip[rideOn[r]]].name));
-  const id = next && firstLine[next] === line ? next : routeIds.of(`${line},${stopIds.of(stopName(stops[legTo[rideOff[r]]]))},${next}`);
-  firstLine[id] = line;
+  let stop = stopIds.of(stopName(stops[legTo[rideOff[r]]])), units = unitsOf(rideOn[r], rideOff[r]);
+  if (next && parts[next].line === line) {
+    // Adalar vapuru (0) başka vapura aktarılınca da Adalar ücretiyle kalır.
+    const island = city === "istanbul" && lineName(trips[legTrip[rideOn[r]]].name) === "Vapur" && !(units && parts[next].units);
+    units = island ? 0 : units + parts[next].units;
+    stop = parts[next].stop;
+    next = parts[next].next;
+  }
+  // Durak numarası 16 bite sığar; üst bitlerde ücretin bağlı olduğu durak ya da km sayısı durur.
+  const id = routeIds.of(`${line},${stop + units * 65536},${next}`);
+  parts[id] = { line, stop, units, next };
   seen.set(r, id);
   return id;
 }
@@ -492,6 +516,7 @@ areas.forEach((area) => {
 });
 const kept = grid.filter((c) => c.minutes.some((m) => m !== UNREACHABLE));
 const nodes = [...routeIds.ids.keys()].slice(1).flatMap((key) => key.split(",").map(Number));
+if (stopIds.ids.size > 65535) throw new Error("Durak sayısı 16 bite sığmıyor");
 if (nodes.length / 3 >= 1 << 24) throw new Error("Yol sayısı 3 bayta sığmıyor");
 const routes = Buffer.alloc(kept.length * areas.length * 3);
 kept.flatMap((c) => c.routes).forEach((id, i) => routes.writeUIntLE(id, i * 3, 3));

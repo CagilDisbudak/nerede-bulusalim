@@ -1,11 +1,11 @@
 // İlk ekrandaki örneği hesaplar: src/data/examples.json. Sayılar uygulamanın kendisinden alınır, elle yazılmaz.
-// Sefer verisi yenilenince (npm run transit) yeniden çalıştırılmalı. Önce uygulamayı aç: npm run dev
+// Sefer, trafik ya da fiyat değişince yeniden çalıştırılmalı. Önce uygulamayı aç: npm run dev
 // Kullanım: node scripts/build-example.mjs [http://localhost:3000]
 import { readFileSync, writeFileSync } from "node:fs";
 
 const base = process.argv[2] ?? "http://localhost:3000";
 const PEOPLE = {
-  istanbul: [["Ayşe", "Kadıköy", "transit"], ["Mehmet", "Beylikdüzü", "car"], ["Can", "Şişli", "transit"]],
+  istanbul: [["Ayşe", "Kartal", "transit"], ["Mehmet", "Bakırköy", "car"], ["Can", "Beşiktaş", "transit"]],
   ankara: [["Ayşe", "Keçiören", "car"], ["Mehmet", "Etimesgut", "car"], ["Can", "Mamak", "car"]],
   izmir: [["Ayşe", "Karşıyaka", "transit"], ["Mehmet", "Buca", "car"], ["Can", "Bornova", "transit"]],
 };

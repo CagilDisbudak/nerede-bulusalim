@@ -24,8 +24,14 @@ export type TimedArea = Area & { seconds: number[] };
 export type Road = [number, number][];
 /** Binilecek hat ve inilecek durak. */
 export type Ride = { line: string; to: string };
-/** rides: kişi sırasıyla binilecek hatlar; boş liste yürüyüş, null araçla gelen. */
-export type RankedArea = TimedArea & { rides: (Ride[] | null)[] };
+/** units: ücreti mesafeye bağlı hatlarda gidilen durak ya da km sayısı, diğerlerinde 0. Adalar vapurunda da 0. */
+export type Leg = Ride & { units: number };
+/**
+ * Hepsi kişi sırasıyla. rides: binilecek hatlar; boş liste yürüyüş, null araçla gelen.
+ * km: araç yolu, toplu taşımayla gelende null. costs: tek yön yaklaşık ücret (TL).
+ * tolls: araçla Boğaz'ı geçiyor mu; geçiş ücreti costs içinde değildir.
+ */
+export type RankedArea = TimedArea & { rides: (Ride[] | null)[]; km: (number | null)[]; costs: number[]; tolls: boolean[] };
 
 export const MIN_PEOPLE = 2;
 export const MAX_PEOPLE = 8;
